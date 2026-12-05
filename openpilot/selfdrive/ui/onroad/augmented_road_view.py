@@ -74,6 +74,12 @@ class AugmentedRoadView(CameraView):
       lambda: read_border_params(ui_state.params, ui_state.params_memory),
     )
 
+  def _offroad_transition(self):
+    super()._offroad_transition()
+    if not ui_state.is_onroad():
+      if map_view := getattr(self, "_carrot_navi_map", None):
+        map_view.close()
+
   def _refresh_plot_mode(self, now: float) -> None:
     if now < self._plot_mode_next_t:
       return
@@ -88,7 +94,11 @@ class AugmentedRoadView(CameraView):
       self._show_carrot_navi_map = False
 
   def set_cluster_hud_connected(self, connected: bool, show_camera: bool = False) -> None:
+    was_suppressed = self._suppress_camera_for_cluster
     self._suppress_camera_for_cluster = connected and not show_camera
+    if self._suppress_camera_for_cluster and not was_suppressed:
+      if map_view := getattr(self, "_carrot_navi_map", None):
+        map_view.close()
 
   def _render(self, rect):
     # plotMode 갱신(가끔 파일 읽기)은 drawTime 창 밖에서 — total을 오염시키지 않는다
@@ -127,12 +137,7 @@ class AugmentedRoadView(CameraView):
     )
 
     _t = time.monotonic()
-    showing_carrot_navi = timing.call(
-      'carrot_navi_map', self._carrot_navi_map.render, self._content_rect, self._show_carrot_navi_map,
-    )
-    if showing_carrot_navi:
-      pass
-    elif self._suppress_camera_for_cluster:
+    if self._suppress_camera_for_cluster:
       rl.draw_rectangle_rec(self._content_rect, rl.BLACK)
     else:
       # Render the base camera view
@@ -142,11 +147,12 @@ class AugmentedRoadView(CameraView):
     self._overlay_state.update(ui_state, self.client, self.stream_type, self._suppress_camera_for_cluster)
 
     if not self._suppress_camera_for_cluster:
-      if not showing_carrot_navi:
-        # Draw the model overlay only with the camera view
-        _t = time.monotonic()
-        timing.call('model', self.model_renderer.render, self._content_rect)
-        model_ms = (time.monotonic() - _t) * 1000.0
+      _t = time.monotonic()
+      timing.call('model', self.model_renderer.render, self._content_rect)
+      model_ms = (time.monotonic() - _t) * 1000.0
+      timing.call(
+        'carrot_navi_map', self._carrot_navi_map.render, self._content_rect, self._show_carrot_navi_map, ui_state.sm,
+      )
     _t = time.monotonic()
     timing.call('hud', self._hud_renderer.render, self._content_rect)  # includes plot when enabled
     hud_ms = (time.monotonic() - _t) * 1000.0

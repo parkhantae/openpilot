@@ -1,449 +1,452 @@
 from __future__ import annotations
 
-from collections import OrderedDict
-from collections.abc import Callable
 from dataclasses import dataclass
+import math
+from pathlib import Path
+import sys
 import time
+from typing import Any, TYPE_CHECKING
 
+import numpy as np
 import pyray as rl
 
-from openpilot.selfdrive.carrot.cluster.cluster_models import NaviMediaFrame
-from openpilot.selfdrive.carrot.cluster.cluster_navi_source import NaviIpcMediaSource
+from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
 from openpilot.common.params import Params
-from openpilot.system.ui.lib.egl import (
-  bind_egl_image_to_texture,
-  create_egl_image,
-  destroy_egl_image,
-  init_egl,
-)
 
 
-NAVI_YUV_VERTEX_SHADER = """
-attribute vec3 vertexPosition;
-attribute vec2 vertexTexCoord;
-attribute vec4 vertexColor;
-varying vec2 fragTexCoord;
-uniform mat4 mvp;
-void main() {
-  fragTexCoord = vertexTexCoord;
-  gl_Position = mvp * vec4(vertexPosition, 1.0);
-}
-"""
-
-NAVI_YUV_FRAGMENT_SHADER = """
-#ifdef GL_ES
-precision mediump float;
-#endif
-varying vec2 fragTexCoord;
-uniform sampler2D texture0;
-uniform sampler2D texture1;
-uniform sampler2D texture2;
-uniform vec2 uvScaleU;
-uniform vec2 uvScaleV;
-void main() {
-  float y = 1.164383 * (texture2D(texture0, fragTexCoord).r - 0.062745);
-  float u = texture2D(texture1, fragTexCoord * uvScaleU).r - 0.501961;
-  float v = texture2D(texture2, fragTexCoord * uvScaleV).r - 0.501961;
-  vec3 rgb = vec3(
-    y + 1.596027 * v,
-    y - 0.391762 * u - 0.812968 * v,
-    y + 2.017232 * u
-  );
-  gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
-}
-"""
-
-NAVI_EXTERNAL_VERTEX_SHADER = """
-#version 300 es
-precision mediump float;
-in vec3 vertexPosition;
-in vec2 vertexTexCoord;
-in vec4 vertexColor;
-uniform mat4 mvp;
-out vec2 fragTexCoord;
-void main() {
-  fragTexCoord = vertexTexCoord;
-  gl_Position = mvp * vec4(vertexPosition, 1.0);
-}
-"""
-
-NAVI_EXTERNAL_FRAGMENT_SHADER = """
-#version 300 es
-#extension GL_OES_EGL_image_external_essl3 : enable
-precision mediump float;
-in vec2 fragTexCoord;
-uniform samplerExternalOES texture0;
-out vec4 fragColor;
-void main() {
-  fragColor = texture(texture0, fragTexCoord);
-}
-"""
-
-NAVI_EGL_IMAGE_CACHE_LIMIT = 10
+CLUSTER_MODULE_DIR = str(Path(__file__).resolve().parents[2] / "carrot" / "cluster")
+if CLUSTER_MODULE_DIR not in sys.path:
+  sys.path.insert(0, CLUSTER_MODULE_DIR)
+if TYPE_CHECKING:
+  from cluster_navi_source import NaviIpcMediaSource
+from openpilot.selfdrive.ui.onroad.carrot_navi_stream import NaviMapTextureRenderer, map_frame_from_dashboard
 
 
-@dataclass(slots=True)
-class CachedNaviTexture:
-  sequence: int
-  size: tuple[int, int]
-  mime: str
-  texture: object
-  u_texture: object | None = None
-  v_texture: object | None = None
-  uv_scale_u: object | None = None
-  uv_scale_v: object | None = None
-  hardware_token: tuple[int, int] | None = None
+PANEL_WIDTH = 790.0
+PANEL_RIGHT_MARGIN = 10.0
+PANEL_TOP = 10.0
+GUIDANCE_TOP_FROM_BOTTOM = 310.0
+EARTH_RADIUS_M = 6_378_137.0
+MAX_ROUTE_DISTANCE_M = 1_200.0
+
+PANEL_COLOR = rl.Color(12, 18, 25, 70)
+GRID_COLOR = rl.Color(70, 82, 94, 76)
+ROUTE_BORDER_COLOR = rl.Color(8, 13, 18, 245)
+ROUTE_COLOR = rl.Color(255, 110, 0, 255)
+VEHICLE_COLOR = rl.Color(245, 249, 255, 255)
+VEHICLE_BORDER_COLOR = rl.Color(40, 142, 255, 255)
+MAP_SIZE = 256
+MAP_EGO_Y = 192.0
+MAP_METERS_PER_PIXEL = 800.0 / MAP_EGO_Y
+PERSPECTIVE_NEAR_Y = 0.82
+PERSPECTIVE_HORIZON_Y = 0.0
+PERSPECTIVE_DEPTH_M = 120.0
+PERSPECTIVE_FAR_START = 0.40
+PERSPECTIVE_FAR_STRENGTH = 1.8
+PERSPECTIVE_TOP_WIDTH = 0.60
+VALID_MAP_HOLD_S = 5.0
+PHONE_MAP_HOLD_S = 10.0
+ONROAD_MAP_MEDIA_KEYS = frozenset(("render:map_main",))
+ONROAD_H264_QUEUE_MAX = 4
+PHONE_PANEL_BORDER_COLOR = rl.Color(92, 112, 132, 180)
+LOCAL_PANEL_BORDER_COLOR = rl.Color(92, 112, 132, 150)
+LOCAL_MAP_CAST_COLOR = rl.Color(8, 14, 22, 10)
+TEXTURE_ORIGIN = rl.Vector2(0.0, 0.0)
 
 
-def map_frame_from_dashboard(dashboard) -> NaviMediaFrame | None:
-  if dashboard is None or not dashboard.connected or dashboard.map_stream_stalled:
+def create_phone_map_source(**kwargs) -> NaviIpcMediaSource:
+  # The IPC source also imports the embedded HTTP server and simulator. Load
+  # that optional dependency tree only when the phone-map stream is enabled.
+  from cluster_navi_source import NaviIpcMediaSource
+  return NaviIpcMediaSource(**kwargs)
+
+
+def _build_map_color_lut() -> np.ndarray:
+  values = np.arange(256, dtype=np.uint16)
+  lut = np.empty((256, 4), dtype=np.uint8)
+  lut[:, :3] = (180, 194, 208)
+  lut[:, 3] = np.clip(45 + values * 3 // 5, 45, 195).astype(np.uint8)
+  lut[0] = (8, 14, 22, 45)
+  lut[105:176] = (255, 110, 0, 255)
+  return lut
+
+
+MAP_COLOR_LUT = _build_map_color_lut()
+
+
+@dataclass(frozen=True)
+class GeoPoint:
+  latitude: float
+  longitude: float
+
+
+@dataclass(frozen=True)
+class SimpleMapState:
+  vehicle: GeoPoint
+  heading_deg: float
+  route: tuple[GeoPoint, ...]
+
+
+@dataclass(frozen=True)
+class LocalPoint:
+  right_m: float
+  forward_m: float
+
+
+def carrot_navi_panel_rect(rect: rl.Rectangle) -> rl.Rectangle:
+  """Match the 790 px lower-right turn panel and place the map above it."""
+  if rect.width >= 1200.0:
+    return rl.Rectangle(
+      rect.x + rect.width - PANEL_WIDTH - PANEL_RIGHT_MARGIN,
+      rect.y + PANEL_TOP,
+      PANEL_WIDTH,
+      max(1.0, rect.height - GUIDANCE_TOP_FROM_BOTTOM - PANEL_TOP),
+    )
+
+  margin = 12.0
+  width = max(1.0, rect.width - 2.0 * margin)
+  height = max(1.0, rect.height * 0.28)
+  return rl.Rectangle(rect.x + margin, rect.y + margin, width, height)
+
+
+def phone_map_hold_active(last_update_at: float, now: float, connected: bool = False) -> bool:
+  """Keep the real phone map selected while its navigation session is alive."""
+  if last_update_at <= 0.0 or now < last_update_at:
+    return False
+  return connected or now - last_update_at <= PHONE_MAP_HOLD_S
+
+
+def map_state_from_carrot_navi(message: Any, alive: bool, valid: bool) -> SimpleMapState | None:
+  if not alive or not valid:
     return None
-  return next(
-    (frame for frame in dashboard.media if frame.key == "render:map_main" and frame.present),
-    None,
+  control = parse_carrot_navi_control(message)
+  if control is None or not control.vehicle.present or not control.route.present or len(control.route.polyline) < 2:
+    return None
+
+  vehicle = GeoPoint(control.vehicle.latitude, control.vehicle.longitude)
+  route = tuple(GeoPoint(latitude, longitude) for latitude, longitude in control.route.polyline)
+  return SimpleMapState(vehicle, control.vehicle.heading_deg, route)
+
+
+def _offset_m(origin: GeoPoint, point: GeoPoint) -> tuple[float, float]:
+  lat0 = math.radians(origin.latitude)
+  east = math.radians(point.longitude - origin.longitude) * EARTH_RADIUS_M * math.cos(lat0)
+  north = math.radians(point.latitude - origin.latitude) * EARTH_RADIUS_M
+  return east, north
+
+
+def _heading_up(origin: GeoPoint, point: GeoPoint, heading_deg: float) -> LocalPoint:
+  east, north = _offset_m(origin, point)
+  heading = math.radians(heading_deg)
+  return LocalPoint(
+    right_m=east * math.cos(heading) - north * math.sin(heading),
+    forward_m=east * math.sin(heading) + north * math.cos(heading),
   )
 
 
-class NaviMapTextureRenderer:
-  def __init__(self) -> None:
-    self._cached: CachedNaviTexture | None = None
-    self._yuv_shader = None
-    self._yuv_locations: dict[str, int] = {}
-    self._external_shader = None
-    self._egl_images: OrderedDict[tuple[int, int], object] = OrderedDict()
+def route_local_points(state: SimpleMapState) -> tuple[LocalPoint, ...]:
+  offsets = [_offset_m(state.vehicle, point) for point in state.route]
+  nearest = min(range(len(offsets)), key=lambda index: offsets[index][0] ** 2 + offsets[index][1] ** 2)
+  start = max(0, nearest - 2)
 
-  def draw(self, frame: NaviMediaFrame, rect: rl.Rectangle) -> bool:
-    cached = self._texture_for(frame)
-    if cached is None or cached.size[0] <= 0 or cached.size[1] <= 0:
+  result: list[LocalPoint] = []
+  travelled = 0.0
+  previous: GeoPoint | None = None
+  for point in state.route[start:]:
+    if previous is not None:
+      dx, dy = _offset_m(previous, point)
+      travelled += math.hypot(dx, dy)
+    if travelled > MAX_ROUTE_DISTANCE_M:
+      break
+    result.append(_heading_up(state.vehicle, point, state.heading_deg))
+    previous = point
+  return tuple(result)
+
+
+def project_map_point(source_x: float, source_y: float, rect: rl.Rectangle) -> rl.Vector2:
+  """Project the one-meter map raster into a heading-up 3D road plane."""
+  forward_m = MAP_EGO_Y - source_y
+  if forward_m >= 0.0:
+    raw_depth = forward_m / (forward_m + PERSPECTIVE_DEPTH_M)
+    raster_depth = MAP_EGO_Y / (MAP_EGO_Y + PERSPECTIVE_DEPTH_M)
+    depth = min(1.0, raw_depth / raster_depth)
+    if depth > PERSPECTIVE_FAR_START:
+      far = (depth - PERSPECTIVE_FAR_START) / (1.0 - PERSPECTIVE_FAR_START)
+      depth += PERSPECTIVE_FAR_STRENGTH * far * far * (1.0 - depth)
+    screen_y = rect.y + rect.height * (PERSPECTIVE_NEAR_Y - (PERSPECTIVE_NEAR_Y - PERSPECTIVE_HORIZON_Y) * depth)
+    # Fit every source row inside the trapezoid. The far edge narrows to 60%,
+    # but no map content is cropped because the complete row is scaled.
+    width_factor = 1.0 - (1.0 - PERSPECTIVE_TOP_WIDTH) * depth
+  else:
+    screen_y = rect.y + rect.height * (PERSPECTIVE_NEAR_Y + 0.18 * min(1.0, -forward_m / 64.0))
+    width_factor = 1.0
+  scale = rect.width / MAP_SIZE * width_factor
+  return rl.Vector2(rect.x + rect.width * 0.5 + (source_x - MAP_SIZE * 0.5) * scale, screen_y)
+
+
+def project_route(points: tuple[LocalPoint, ...], rect: rl.Rectangle) -> tuple[rl.Vector2, ...]:
+  if len(points) < 2:
+    return ()
+
+  return tuple(project_map_point(
+    MAP_SIZE * 0.5 + point.right_m / MAP_METERS_PER_PIXEL,
+    MAP_EGO_Y - point.forward_m / MAP_METERS_PER_PIXEL,
+    rect,
+  ) for point in points)
+
+
+def _draw_grid(rect: rl.Rectangle) -> None:
+  for source_x in (32.0, 80.0, 128.0, 176.0, 224.0):
+    rl.draw_line_v(project_map_point(source_x, 0.0, rect), project_map_point(source_x, 256.0, rect), GRID_COLOR)
+  for source_y in (0.0, 48.0, 96.0, 144.0, 192.0, 224.0):
+    rl.draw_line_v(project_map_point(0.0, source_y, rect), project_map_point(256.0, source_y, rect), GRID_COLOR)
+
+
+class RoadMapTexture:
+  """Nonblocking reader for mapsd's lightweight local road raster."""
+  def __init__(self) -> None:
+    self._client = None
+    self._texture = None
+    self._retry_at = 0.0
+    self._updated_at = 0.0
+    self._has_roads = False
+    self._rgba: np.ndarray | None = None
+    self._strip_key: tuple[float, float, float, float] | None = None
+    self._strips: tuple[tuple[rl.Rectangle, rl.Rectangle], ...] = ()
+
+  def draw(self, rect: rl.Rectangle) -> bool:
+    now = time.monotonic()
+    if self._client is None:
+      from msgq.visionipc import VisionIpcClient, VisionStreamType
+      self._client = VisionIpcClient("mapsd_ui", VisionStreamType.VISION_STREAM_MAP, True)
+    if not self._client.is_connected() and now >= self._retry_at:
+      self._client.connect(False)
+      self._retry_at = now + 1.0
+    if self._client.is_connected():
+      buffer = self._client.recv(0)
+      if buffer is not None and (buffer.width, buffer.height) == (MAP_SIZE, MAP_SIZE) and len(buffer.data) >= MAP_SIZE ** 2:
+        pixels = np.frombuffer(buffer.data, dtype=np.uint8, count=MAP_SIZE ** 2)
+        # mapsd deliberately sends black while a tile/instruction update is in
+        # flight. Retain the last valid frame instead of flashing to fallback.
+        if np.any(pixels):
+          self._has_roads = True
+          self._updated_at = int(self._client.timestamp_eof) * 1e-9
+          self._upload(pixels)
+
+    if self._texture is None or not self._has_roads or not 0.0 <= now - self._updated_at < VALID_MAP_HOLD_S:
       return False
 
-    source_w, source_h = map(float, cached.size)
-    scale = min(rect.width / source_w, rect.height / source_h)
-    draw_w = source_w * scale
-    draw_h = source_h * scale
-    source = rl.Rectangle(0.0, 0.0, source_w, source_h)
-    dest = rl.Rectangle(
-      rect.x + (rect.width - draw_w) * 0.5,
-      rect.y + (rect.height - draw_h) * 0.5,
-      draw_w,
-      draw_h,
-    )
-    rl.draw_rectangle_rec(rect, rl.BLACK)
-    self._draw_cached(cached, source, dest)
+    for source, destination in self._perspective_strips(rect):
+      rl.draw_texture_pro(self._texture, source, destination, TEXTURE_ORIGIN, 0.0, rl.WHITE)
     return True
 
-  def _texture_for(self, frame: NaviMediaFrame) -> CachedNaviTexture | None:
-    cached = self._cached
-    has_payload = frame.hardware_buffer is not None or frame.data is not None or (
-      frame.mime == "image/yuv420p" and frame.plane_data is not None and frame.plane_strides is not None
-    )
-    if not frame.present or not has_payload:
-      self._clear_cached()
-      return None
-    if cached is not None and cached.sequence == frame.sequence and cached.mime == frame.mime:
-      return cached
-    if frame.mime == "video/nv12-dmabuf":
-      return self._upload_hardware(frame)
-    if frame.mime == "image/yuv420p":
-      return self._upload_yuv420(frame)
-    return self._upload_image(frame)
+  def _perspective_strips(self, rect: rl.Rectangle) -> tuple[tuple[rl.Rectangle, rl.Rectangle], ...]:
+    key = (float(rect.x), float(rect.y), float(rect.width), float(rect.height))
+    if key == self._strip_key:
+      return self._strips
+    strips = []
+    # Cache the fixed 4-pixel road-plane tessellation. This removes hundreds of
+    # Python/raylib object allocations from every UI frame without changing the
+    # existing projection or number of GPU draws.
+    for source_y in range(0, MAP_SIZE, 4):
+      next_y = min(MAP_SIZE, source_y + 4)
+      middle_y = (source_y + next_y) * 0.5
+      left = project_map_point(0.0, middle_y, rect)
+      right = project_map_point(float(MAP_SIZE), middle_y, rect)
+      top = project_map_point(MAP_SIZE * 0.5, float(source_y), rect).y
+      bottom = project_map_point(MAP_SIZE * 0.5, float(next_y), rect).y
+      strips.append((
+        rl.Rectangle(0.0, float(source_y), float(MAP_SIZE), float(next_y - source_y)),
+        rl.Rectangle(left.x, top, right.x - left.x, max(1.0, bottom - top + 0.75)),
+      ))
+    self._strip_key = key
+    self._strips = tuple(strips)
+    return self._strips
 
-  def _upload_hardware(self, frame: NaviMediaFrame) -> CachedNaviTexture | None:
-    hardware_buffer = frame.hardware_buffer
-    if hardware_buffer is None:
-      return self._cached
-    width, height = int(frame.width), int(frame.height)
-    stride = int(getattr(hardware_buffer, "stride", 0))
-    uv_offset = int(getattr(hardware_buffer, "uv_offset", 0))
-    fd = int(getattr(hardware_buffer, "fd", -1))
-    token = tuple(getattr(hardware_buffer, "token", ()))
-    if width <= 0 or height <= 0 or stride < width or uv_offset < stride * height or fd < 0 or len(token) != 2:
-      return self._cached
-
-    try:
-      if not init_egl():
-        raise RuntimeError("EGL DMA-BUF import is unavailable")
-      normalized_token = (int(token[0]), int(token[1]))
-      self._discard_other_generations(normalized_token[0])
-      egl_image = self._egl_images.get(normalized_token)
-      if egl_image is None:
-        egl_image = create_egl_image(width, height, stride, fd, uv_offset)
-        if egl_image is None:
-          raise RuntimeError("EGL rejected the decoded navigation buffer")
-        self._egl_images[normalized_token] = egl_image
-      else:
-        self._egl_images.move_to_end(normalized_token)
-
-      cached = self._cached
-      reuse = cached is not None and cached.mime == frame.mime and cached.size == (width, height)
-      texture = cached.texture if reuse else self._new_external_texture(width, height)
-      texture.width = width
-      texture.height = height
-      bind_egl_image_to_texture(texture.id, egl_image)
-      replacement = CachedNaviTexture(
-        frame.sequence, (width, height), frame.mime, texture, hardware_token=normalized_token,
-      )
-      if cached is not None and cached.texture is not texture:
-        self._unload_cached(cached)
-      self._cached = replacement
-      self._evict_egl_images()
-      return replacement
-    except Exception as exc:
-      mark_failed = getattr(hardware_buffer, "mark_egl_import_failed", None)
-      if mark_failed is not None:
-        mark_failed(str(exc))
-      return self._cached
-
-  @staticmethod
-  def _new_external_texture(width: int, height: int):
-    image = rl.gen_image_color(1, 1, rl.BLACK)
-    try:
-      texture = rl.load_texture_from_image(image)
-    finally:
-      rl.unload_image(image)
-    if not rl.is_texture_valid(texture):
-      raise RuntimeError("failed to allocate navigation texture")
-    texture.width = width
-    texture.height = height
-    rl.set_texture_filter(texture, rl.TextureFilter.TEXTURE_FILTER_BILINEAR)
-    return texture
-
-  def _upload_yuv420(self, frame: NaviMediaFrame) -> CachedNaviTexture | None:
-    if frame.plane_data is None or frame.plane_strides is None:
-      return self._cached
-    width, height = int(frame.width), int(frame.height)
-    y_stride, u_stride, v_stride = map(int, frame.plane_strides)
-    chroma_width, chroma_height = width // 2, height // 2
-    if width <= 0 or height <= 0 or width & 1 or height & 1:
-      return self._cached
-    if y_stride < width or u_stride < chroma_width or v_stride < chroma_width:
-      return self._cached
-    shapes = ((y_stride, height), (u_stride, chroma_height), (v_stride, chroma_height))
-    if any(len(data) < stride * rows for data, (stride, rows) in zip(frame.plane_data, shapes, strict=True)):
-      return self._cached
-
-    cached = self._cached
-    reuse = bool(
-      cached is not None and cached.mime == frame.mime and cached.size == (width, height)
-      and cached.texture.width == y_stride and cached.texture.height == height
-      and cached.u_texture is not None and cached.u_texture.width == u_stride
-      and cached.v_texture is not None and cached.v_texture.width == v_stride
-    )
-    replacement = cached
-    if not reuse:
-      try:
-        replacement = CachedNaviTexture(
-          frame.sequence,
-          (width, height),
-          frame.mime,
-          self._new_plane_texture(y_stride, height, rl.TextureFilter.TEXTURE_FILTER_BILINEAR),
-          self._new_plane_texture(u_stride, chroma_height, rl.TextureFilter.TEXTURE_FILTER_POINT),
-          self._new_plane_texture(v_stride, chroma_height, rl.TextureFilter.TEXTURE_FILTER_POINT),
-          rl.ffi.new("float[]", [y_stride / (2.0 * u_stride), 1.0]),
-          rl.ffi.new("float[]", [y_stride / (2.0 * v_stride), 1.0]),
-        )
-      except Exception:
-        if replacement is not cached and replacement is not None:
-          self._unload_cached(replacement)
-        return cached
-
-    if replacement is None or replacement.u_texture is None or replacement.v_texture is None:
-      return cached
-    try:
-      for texture, plane in zip(
-        (replacement.texture, replacement.u_texture, replacement.v_texture), frame.plane_data, strict=True,
-      ):
-        pixels = rl.ffi.cast("void *", rl.ffi.from_buffer("const unsigned char[]", plane))
-        rl.update_texture(texture, pixels)
-    except Exception:
-      if replacement is not cached:
-        self._unload_cached(replacement)
-      return cached
-
-    replacement.sequence = frame.sequence
-    if replacement is not cached:
-      if cached is not None:
-        self._unload_cached(cached)
-      self._cached = replacement
-    return replacement
-
-  def _upload_image(self, frame: NaviMediaFrame) -> CachedNaviTexture | None:
-    if frame.data is None or frame.width <= 0 or frame.height <= 0:
-      return self._cached
-    cached = self._cached
-    size = (int(frame.width), int(frame.height))
-    if frame.mime == "image/rgba":
-      if len(frame.data) != size[0] * size[1] * 4:
-        return cached
-      if cached is None or cached.mime != frame.mime or cached.size != size:
-        image = rl.gen_image_color(size[0], size[1], rl.BLACK)
-        texture = rl.load_texture_from_image(image)
-        rl.unload_image(image)
-      else:
-        texture = cached.texture
-      pixels = rl.ffi.cast("void *", rl.ffi.from_buffer("const unsigned char[]", frame.data))
-      rl.update_texture(texture, pixels)
-    else:
-      extension = ".jpg" if "jpeg" in frame.mime else ".png"
-      image = rl.load_image_from_memory(extension, frame.data, len(frame.data))
-      if not rl.is_image_valid(image):
-        return cached
-      try:
-        texture = rl.load_texture_from_image(image)
-      finally:
-        rl.unload_image(image)
-    if not rl.is_texture_valid(texture):
-      return cached
-    rl.set_texture_filter(texture, rl.TextureFilter.TEXTURE_FILTER_BILINEAR)
-    replacement = CachedNaviTexture(frame.sequence, size, frame.mime, texture)
-    if cached is not None and cached.texture is not texture:
-      self._unload_cached(cached)
-    self._cached = replacement
-    return replacement
-
-  @staticmethod
-  def _new_plane_texture(width: int, height: int, texture_filter):
-    image = rl.Image(None, width, height, 1, rl.PixelFormat.PIXELFORMAT_UNCOMPRESSED_GRAYSCALE)
-    texture = rl.load_texture_from_image(image)
-    if not rl.is_texture_valid(texture):
-      raise RuntimeError(f"failed to allocate navigation plane {width}x{height}")
-    rl.set_texture_filter(texture, texture_filter)
-    return texture
-
-  def _draw_cached(self, cached: CachedNaviTexture, source: rl.Rectangle, dest: rl.Rectangle) -> None:
-    if cached.mime == "video/nv12-dmabuf":
-      if cached.hardware_token not in self._egl_images:
-        return
-      shader = self._get_external_shader()
-      rl.begin_shader_mode(shader)
-      try:
-        bind_egl_image_to_texture(cached.texture.id, self._egl_images[cached.hardware_token])
-        rl.draw_texture_pro(cached.texture, source, dest, rl.Vector2(0.0, 0.0), 0.0, rl.WHITE)
-      finally:
-        rl.end_shader_mode()
-      return
-    if cached.mime != "image/yuv420p":
-      rl.draw_texture_pro(cached.texture, source, dest, rl.Vector2(0.0, 0.0), 0.0, rl.WHITE)
-      return
-    if cached.u_texture is None or cached.v_texture is None:
-      return
-    shader = self._get_yuv_shader()
-    rl.begin_shader_mode(shader)
-    try:
-      rl.set_shader_value_texture(shader, self._yuv_locations["texture1"], cached.u_texture)
-      rl.set_shader_value_texture(shader, self._yuv_locations["texture2"], cached.v_texture)
-      rl.set_shader_value(shader, self._yuv_locations["uvScaleU"], cached.uv_scale_u,
-                          rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2)
-      rl.set_shader_value(shader, self._yuv_locations["uvScaleV"], cached.uv_scale_v,
-                          rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2)
-      rl.draw_texture_pro(cached.texture, source, dest, rl.Vector2(0.0, 0.0), 0.0, rl.WHITE)
-    finally:
-      rl.end_shader_mode()
-
-  def _get_yuv_shader(self):
-    if self._yuv_shader is None:
-      self._yuv_shader = rl.load_shader_from_memory(NAVI_YUV_VERTEX_SHADER, NAVI_YUV_FRAGMENT_SHADER)
-      if not rl.is_shader_valid(self._yuv_shader):
-        raise RuntimeError("failed to load navigation YUV shader")
-      self._yuv_locations = {
-        name: rl.get_shader_location(self._yuv_shader, name)
-        for name in ("texture1", "texture2", "uvScaleU", "uvScaleV")
-      }
-    return self._yuv_shader
-
-  def _get_external_shader(self):
-    if self._external_shader is None:
-      self._external_shader = rl.load_shader_from_memory(NAVI_EXTERNAL_VERTEX_SHADER, NAVI_EXTERNAL_FRAGMENT_SHADER)
-      if not rl.is_shader_valid(self._external_shader):
-        raise RuntimeError("failed to load navigation external shader")
-    return self._external_shader
-
-  def _discard_other_generations(self, generation: int) -> None:
-    for token in tuple(self._egl_images):
-      if token[0] != generation:
-        destroy_egl_image(self._egl_images.pop(token))
-
-  def _evict_egl_images(self) -> None:
-    while len(self._egl_images) > NAVI_EGL_IMAGE_CACHE_LIMIT:
-      token, image = next(iter(self._egl_images.items()))
-      if self._cached is not None and token == self._cached.hardware_token:
-        self._egl_images.move_to_end(token)
-        continue
-      self._egl_images.pop(token)
-      destroy_egl_image(image)
-
-  @staticmethod
-  def _unload_cached(cached: CachedNaviTexture) -> None:
-    for texture in (cached.texture, cached.u_texture, cached.v_texture):
-      if texture is not None:
-        rl.unload_texture(texture)
-
-  def _clear_cached(self) -> None:
-    if self._cached is not None:
-      self._unload_cached(self._cached)
-      self._cached = None
+  def _upload(self, pixels: np.ndarray) -> None:
+    if self._rgba is None:
+      self._rgba = np.empty((MAP_SIZE * MAP_SIZE, 4), dtype=np.uint8)
+    np.take(MAP_COLOR_LUT, pixels, axis=0, out=self._rgba)
+    if self._texture is None:
+      image = rl.Image(None, MAP_SIZE, MAP_SIZE, 1, rl.PixelFormat.PIXELFORMAT_UNCOMPRESSED_R8G8B8A8)
+      self._texture = rl.load_texture_from_image(image)
+      rl.set_texture_filter(self._texture, rl.TextureFilter.TEXTURE_FILTER_BILINEAR)
+    data = rl.ffi.cast("void *", rl.ffi.from_buffer("const unsigned char[]", self._rgba))
+    rl.update_texture(self._texture, data)
 
   def close(self) -> None:
-    self._clear_cached()
-    for image in self._egl_images.values():
-      destroy_egl_image(image)
-    self._egl_images.clear()
-    if self._external_shader is not None:
-      rl.unload_shader(self._external_shader)
-      self._external_shader = None
-    if self._yuv_shader is not None:
-      rl.unload_shader(self._yuv_shader)
-      self._yuv_shader = None
-      self._yuv_locations.clear()
+    if self._texture is not None:
+      rl.unload_texture(self._texture)
+      self._texture = None
+    self._client = None
+    self._rgba = None
+    self._strips = ()
+    self._strip_key = None
+
+
+def colorize_map(pixels: bytes) -> bytes:
+  gray = np.frombuffer(pixels, dtype=np.uint8)
+  rgba = np.empty((gray.size, 4), dtype=np.uint8)
+  # mapsd draws the active route at intensity 128. The lookup table preserves
+  # the existing colors while avoiding masks and intermediate arrays per frame.
+  np.take(MAP_COLOR_LUT, gray, axis=0, out=rgba)
+  return rgba.tobytes()
+
+
+def _draw_route(points: tuple[rl.Vector2, ...], rect: rl.Rectangle) -> None:
+  for start, end in zip(points, points[1:], strict=False):
+    depth = min(1.0, max(0.0, ((start.y + end.y) * 0.5 - rect.y) / rect.height))
+    rl.draw_line_ex(start, end, 10.0 + 18.0 * depth, ROUTE_BORDER_COLOR)
+    rl.draw_line_ex(start, end, 5.0 + 13.0 * depth, ROUTE_COLOR)
+
+
+def _draw_vehicle(rect: rl.Rectangle) -> None:
+  vehicle = project_map_point(MAP_SIZE * 0.5, MAP_EGO_Y, rect)
+  x, y = vehicle.x, vehicle.y
+  outer = (rl.Vector2(x, y - 30), rl.Vector2(x - 23, y + 27), rl.Vector2(x + 23, y + 27))
+  inner = (rl.Vector2(x, y - 22), rl.Vector2(x - 16, y + 19), rl.Vector2(x + 16, y + 19))
+  rl.draw_triangle(*outer, VEHICLE_BORDER_COLOR)
+  rl.draw_triangle(*inner, VEHICLE_COLOR)
 
 
 class CarrotNaviMapView:
-  def __init__(
-    self,
-    source_factory: Callable[..., NaviIpcMediaSource] = NaviIpcMediaSource,
-    renderer_factory: Callable[[], NaviMapTextureRenderer] = NaviMapTextureRenderer,
-    bootstrap_requester: Callable[[], None] | None = None,
-  ) -> None:
-    self._source_factory = source_factory
-    self._renderer_factory = renderer_factory
-    self._source: NaviIpcMediaSource | None = None
-    self._renderer = renderer_factory()
-    self._bootstrap_requester = bootstrap_requester or self._request_media_bootstrap
-    self._enabled = False
+  def __init__(self) -> None:
+    self._road_map = RoadMapTexture()
+    self._params = Params()
+    self._phone_source: NaviIpcMediaSource | None = None
+    self._phone_renderer = NaviMapTextureRenderer()
+    self._phone_stream_enabled = False
+    self._phone_map_active = False
+    self._phone_map_updated_at = 0.0
+    self._panel_key: tuple[float, float, float, float] | None = None
+    self._panel = None
+    self._fallback_projected: tuple[rl.Vector2, ...] | None = None
+    self._fallback_panel_key: tuple[float, float, float, float] | None = None
 
-  def render(self, rect: rl.Rectangle, enabled: bool) -> bool:
-    enabled = bool(enabled)
-    if not enabled and self._source is None:
-      return False
-    if self._source is None:
-      self._source = self._source_factory(decode_media=False)
-    if enabled != self._enabled:
-      self._source.set_decode_media(enabled)
-      self._enabled = enabled
-      if enabled:
-        self._bootstrap_requester()
-      else:
-        self._source.close()
-        self._source = None
-        self._renderer.close()
-        self._renderer = self._renderer_factory()
-        return False
-    dashboard = self._source.update(None)
-    if not enabled:
-      return False
-    frame = map_frame_from_dashboard(dashboard)
-    return frame is not None and self._renderer.draw(frame, rect)
+  def _panel_rect(self, content_rect: rl.Rectangle) -> rl.Rectangle:
+    key = (float(content_rect.x), float(content_rect.y), float(content_rect.width), float(content_rect.height))
+    if key != self._panel_key:
+      self._panel_key = key
+      self._panel = carrot_navi_panel_rect(content_rect)
+      self._fallback_projected = None
+    return self._panel
 
-  def close(self) -> None:
-    if self._source is not None:
-      self._source.close()
-      self._source = None
-    self._enabled = False
-    self._renderer.close()
-
-  @staticmethod
-  def _request_media_bootstrap() -> None:
+  def _fallback_route(self, sm: Any, panel: rl.Rectangle) -> tuple[rl.Vector2, ...]:
     try:
-      Params().put_nonblocking("CarrotNaviWebBootstrapRequest", f"ui-{time.time_ns():x}")
+      alive = bool(sm.alive["carrotNavi"])
+      valid = bool(sm.valid["carrotNavi"])
+    except Exception:
+      alive = valid = False
+    if not alive or not valid:
+      self._fallback_projected = ()
+      self._fallback_panel_key = None
+      return ()
+
+    panel_key = (float(panel.x), float(panel.y), float(panel.width), float(panel.height))
+    try:
+      updated = bool(sm.updated["carrotNavi"])
+    except Exception:
+      updated = True
+    if self._fallback_projected is None or updated or panel_key != self._fallback_panel_key:
+      try:
+        state = map_state_from_carrot_navi(sm["carrotNavi"], alive, valid)
+      except Exception:
+        state = None
+      self._fallback_projected = project_route(route_local_points(state), panel) if state is not None else ()
+      self._fallback_panel_key = panel_key
+    return self._fallback_projected
+
+  def _set_phone_map_active(self, active: bool) -> None:
+    active = bool(active)
+    if active == self._phone_map_active:
+      return
+    self._phone_map_active = active
+    try:
+      self._params.put_bool_nonblocking("CarrotNaviPhoneMapActive", active)
     except Exception:
       pass
+
+  def _set_phone_stream_enabled(self, enabled: bool) -> None:
+    enabled = bool(enabled)
+    if enabled == self._phone_stream_enabled:
+      return
+    self._phone_stream_enabled = enabled
+    if enabled:
+      self._phone_source = create_phone_map_source(
+        media_keys=ONROAD_MAP_MEDIA_KEYS,
+        h264_queue_max=ONROAD_H264_QUEUE_MAX,
+      )
+      try:
+        self._params.put_nonblocking("CarrotNaviWebBootstrapRequest", f"ui-{time.time_ns():x}")
+      except Exception:
+        pass
+    else:
+      self._set_phone_map_active(False)
+      self._phone_map_updated_at = 0.0
+      if self._phone_source is not None:
+        self._phone_source.close()
+        self._phone_source = None
+      self._phone_renderer.close()
+      self._phone_renderer = NaviMapTextureRenderer()
+
+  def render(self, content_rect: rl.Rectangle, enabled: bool, sm: Any) -> bool:
+    self._set_phone_stream_enabled(enabled)
+    if not enabled:
+      return False
+
+    # CarrotNavi and CarrotNM share this exact decoded-phone-map path. Once a
+    # session has produced a real map frame, keep that map selected for the
+    # whole connected session instead of falling back to the simplified local
+    # road raster during a sender/decoder stall.
+    panel = self._panel_rect(content_rect)
+    if self._phone_source is not None:
+      dashboard = self._phone_source.update(None)
+      phone_frame = map_frame_from_dashboard(dashboard)
+      now = time.monotonic()
+      phone_connected = bool(dashboard is not None and dashboard.connected)
+      if phone_frame is not None or phone_map_hold_active(self._phone_map_updated_at, now, phone_connected):
+        rl.begin_scissor_mode(int(panel.x), int(panel.y), int(panel.width), int(panel.height))
+        rendered = (
+          self._phone_renderer.draw(phone_frame, panel)
+          if phone_frame is not None
+          else self._phone_renderer.draw_cached(panel)
+        )
+        rl.end_scissor_mode()
+        rl.begin_scissor_mode(
+          int(content_rect.x), int(content_rect.y), int(content_rect.width), int(content_rect.height),
+        )
+        if rendered:
+          if phone_frame is not None:
+            self._phone_map_updated_at = now
+          self._set_phone_map_active(True)
+          self._fallback_projected = None
+          rl.draw_rectangle_rounded_lines_ex(panel, 0.08, 8, 2.0, PHONE_PANEL_BORDER_COLOR)
+          return True
+
+    self._set_phone_map_active(False)
+    projected = self._fallback_route(sm, panel)
+    if len(projected) < 2:
+      return False
+    rl.begin_scissor_mode(int(panel.x), int(panel.y), int(panel.width), int(panel.height))
+    rl.draw_rectangle_rounded(panel, 0.08, 8, PANEL_COLOR)
+    has_aligned_map = self._road_map.draw(panel)
+    if not has_aligned_map:
+      _draw_grid(panel)
+    # Restore a translucent navy cast over the raster so the roads stay readable
+    # without competing with the blue active route and the driving HUD.
+    rl.draw_rectangle_rec(panel, LOCAL_MAP_CAST_COLOR)
+    if not has_aligned_map:
+      _draw_route(projected, panel)
+    _draw_vehicle(panel)
+    rl.draw_rectangle_rounded_lines_ex(panel, 0.08, 8, 2.0, LOCAL_PANEL_BORDER_COLOR)
+    rl.end_scissor_mode()
+    # The road view owns a content scissor around us; restore it after using the
+    # tighter map clip because raylib's scissor state is not a stack.
+    rl.begin_scissor_mode(
+      int(content_rect.x), int(content_rect.y), int(content_rect.width), int(content_rect.height),
+    )
+    return True
+
+  def close(self) -> None:
+    self._set_phone_stream_enabled(False)
+    self._road_map.close()

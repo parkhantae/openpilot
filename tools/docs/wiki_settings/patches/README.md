@@ -126,3 +126,11 @@ generated from this branch with `git apply --check --unidiff-zero` and
 `git apply --unidiff-zero`, regenerate and validate. The background preference
 is preserved; installation and reboot require the explicit Install action.
 This patch is staged only; it is not published to the upstream Wiki.
+
+## Phone map panel
+
+`phone-map-panel.patch` documents the fork's `CarrotNaviOnroad` right-panel
+CarrotNavi/CarrotNM map, native capture demand and local route fallback.
+Generate fresh pages from this catalog, apply with `git apply --check --unidiff-zero` then
+`git apply --unidiff-zero`, regenerate with staging as `--wiki-dir`, and validate. Only the
+KO/EN/ZH MANUAL regions change. This patch is staged, not published upstream.

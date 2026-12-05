@@ -1,0 +1,42 @@
+--- a/EN-Show-CarrotNavi-CarrotNM-Map-on-comma.md
++++ b/EN-Show-CarrotNavi-CarrotNM-Map-on-comma.md
+@@ -29,0 +30,11 @@
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### Behavior
++
++Shows the CarrotNavi/CarrotNM phone map in the right panel while retaining the camera, driving path and safety alerts. The last phone map is held through brief reception stalls. Without a phone map, valid route data can use the local map/route fallback.
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### Usage
++
++Enable the comma toggle and connect a phone app that supports map transmission. Native map demand is reported to CarrotNM so capture can start without a Web map viewer. Switching off releases the phone receiver and decoder.
++<!-- CARROT:SECTION:END USAGE -->
+--- a/KO-콤마-화면에-CarrotNavi-CarrotNM-지도-표시.md
++++ b/KO-콤마-화면에-CarrotNavi-CarrotNM-지도-표시.md
+@@ -29,0 +30,11 @@
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### 동작
++
++켜면 휴대폰 CarrotNavi/CarrotNM 지도를 오른쪽 패널에 표시하고 카메라·주행 경로·안전 경고를 유지합니다. 휴대폰 지도 수신이 잠시 멈추면 마지막 지도를 보존하며, 유효한 경로가 있고 휴대폰 지도가 없으면 로컬 지도·경로로 대체합니다.
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### 사용
++
++콤마 토글에서 켠 뒤 지도 전송을 지원하는 휴대폰 앱을 연결합니다. 본체의 지도 수요를 CarrotNM에 알려 Web 지도를 열지 않아도 전송을 시작할 수 있습니다. 끄면 휴대폰 수신·디코더를 종료합니다.
++<!-- CARROT:SECTION:END USAGE -->
+--- a/ZH-在-comma-屏幕上显示-CarrotNavi-CarrotNM-地图.md
++++ b/ZH-在-comma-屏幕上显示-CarrotNavi-CarrotNM-地图.md
+@@ -29,0 +30,11 @@
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### 行为
++
++在右侧面板显示 CarrotNavi/CarrotNM 手机地图，并保留摄像头、行驶路径和安全警告。短暂接收停顿时保留最后一帧手机地图。无手机地图且有有效路线时，可显示本地地图或路线。
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### 使用
++
++在 comma 开关菜单中启用，并连接支持地图传输的手机应用。向 CarrotNM 报告本机地图需求，无需打开 Web 地图即可开始传输。关闭后释放手机接收器及解码器。
++<!-- CARROT:SECTION:END USAGE -->

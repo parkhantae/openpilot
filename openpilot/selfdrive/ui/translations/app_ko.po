@@ -1619,3 +1619,7 @@ msgstr "재부팅 후: CAMERA SCC {camera}, 레이더트랙 {radar}, HDA2 {hda},
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Other / not selected"
 msgstr "다른 차량 / 미선택"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "CarrotNavi / CarrotNM Map"
+msgstr "CarrotNavi / CarrotNM 지도"

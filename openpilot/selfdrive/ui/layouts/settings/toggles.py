@@ -106,8 +106,8 @@ class TogglesLayout(Widget):
         False,
       ),
       "CarrotNaviOnroad": (
-        lambda: "CarrotNavi Map",
-        "Show the phone map on the driving screen. Speed, driver monitoring, and safety alerts remain visible.",
+        lambda: tr("CarrotNavi / CarrotNM Map"),
+        "Show the streamed phone map in the right panel, with automatic local-map fallback.",
         "carrot_web.png",
         False,
       ),

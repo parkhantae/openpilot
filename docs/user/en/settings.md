@@ -374,7 +374,9 @@ The ratio preset changes when a vehicle selection is applied; later manual adjus
 
 Display contains 35 settings. External-HUD settings control the layout and output of separate display hardware.
 
-`CarrotNaviOnroad` replaces the on-device road camera with the map streamed by the phone CarrotNavi app. Speed, driver monitoring and safety alerts remain visible. Disconnected or stalled map input returns to the road camera; switching the setting off keeps the normal camera view.
+`CarrotNaviOnroad` appears in comma Toggles as **CarrotNavi / CarrotNM Map**. It shows either phone map in the same right-side panel as the Porter branch, above turn guidance, while preserving the left camera/driving path, speed, driver monitoring and safety alerts. The phone map fills the panel without changing its aspect ratio. Native map demand is also reported to CarrotNM so transmission can start without opening the web map.
+
+The last phone map remains visible during a connected session if frames stall. After disconnect, it is held for up to about 10 seconds. With no phone map and valid route data, a roughly 800m local map/route is shown; when road raster data is unavailable, a grid and route are drawn instead. Without route data the road camera remains. Disabling the setting releases the phone receiver/decoder; leaving onroad also releases local map resources. The phone app must support map transmission.
 
 `ClusterHud` (External HUD Display) switches a **direct USB HUD** on or off. A HUD connected to Jetson starts automatically even when this value is `0`, and normally turns its display off with ignition. Use the existing always-on `ClusterHudDebug` modes to keep it visible offroad. Brightness and layout settings also apply to the Jetson HUD.
 

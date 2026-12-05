@@ -1568,3 +1568,7 @@ msgstr ""
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Other / not selected"
 msgstr ""
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "CarrotNavi / CarrotNM Map"
+msgstr ""

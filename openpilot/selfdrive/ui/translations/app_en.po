@@ -1566,3 +1566,7 @@ msgstr "After reboot: CAMERA SCC {camera}, radar tracks {radar}, HDA2 {hda}, ste
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Other / not selected"
 msgstr "Other / not selected"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "CarrotNavi / CarrotNM Map"
+msgstr "CarrotNavi / CarrotNM Map"

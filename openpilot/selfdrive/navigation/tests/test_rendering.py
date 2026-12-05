@@ -103,6 +103,25 @@ class TestRendering(unittest.TestCase):
     pixels = project(mercator(np.array([[-179.999, 0]])), Position(0, 179.999, 90))  # across the antimeridian
     self.assertAlmostEqual(pixels[0, 1], 192 - 222.6389816, places=5)
 
+    # The display-only map keeps ego at the same pixel while showing twice the distance.
+    zoomed = project(points, Position(0, 0, 0), meters_per_pixel=2.0, forward_offset=128.0)
+    np.testing.assert_allclose(zoomed, [[128, 192], [128, 160], [160, 192]], atol=1e-5)
+
+    farther = project(points, Position(0, 0, 0), meters_per_pixel=3.0, forward_offset=192.0)
+    np.testing.assert_allclose(farther, [[128, 192], [128, 170.6666667], [149.3333333, 192]], atol=1e-5)
+
+    kilometer_scale = 1000.0 / 192.0
+    kilometer = project(points, Position(0, 0, 0), kilometer_scale, 64.0 * kilometer_scale)
+    np.testing.assert_allclose(kilometer, [[128, 192], [128, 179.712], [140.288, 192]], atol=1e-5)
+
+    seven_hundred_scale = 700.0 / 192.0
+    seven_hundred = project(points, Position(0, 0, 0), seven_hundred_scale, 64.0 * seven_hundred_scale)
+    np.testing.assert_allclose(seven_hundred, [[128, 192], [128, 174.4457143], [145.5542857, 192]], atol=1e-5)
+
+    eight_hundred_scale = 800.0 / 192.0
+    eight_hundred = project(points, Position(0, 0, 0), eight_hundred_scale, 64.0 * eight_hundred_scale)
+    np.testing.assert_allclose(eight_hundred, [[128, 192], [128, 176.64], [143.36, 192]], atol=1e-5)
+
   def test_strokes(self):
     image = np.zeros((SIZE, SIZE), dtype=np.uint8)
     draw_line(image, np.array([[-1000, 128], [1000, 128]]), 255, 8)

@@ -1579,3 +1579,7 @@ msgstr "重启后：CAMERA SCC {camera}，雷达轨迹 {radar}，HDA2 {hda}，�
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Other / not selected"
 msgstr "其他 / 未选择"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "CarrotNavi / CarrotNM Map"
+msgstr "CarrotNavi / CarrotNM 地图"

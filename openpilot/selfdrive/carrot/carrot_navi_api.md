@@ -321,6 +321,8 @@ crossroad overlays. Those are separate image streams.
 | `center_longitude` | `-180..180` or `null` | `null` |
 | `stale_timeout_ms` | `1000..30000` | `5000` |
 
+The receiver requests map tilt `80.0` while the table above describes app defaults. It uses `dpi=360` for CarrotNavi and `dpi=180` for CarrotNM sessions identified by the `naver-*` app-version prefix. Pixel resolution and requested FPS remain the same for both apps. The native onroad map is reported as a media consumer while `CarrotNaviOnroad` is enabled and the existing cluster stream gate permits it, so CarrotNM capture does not require a Web map viewer.
+
 H.264 dimensions are rounded down to even values. `stale_timeout_ms` is retained
 in effective configuration but currently does not stop the render worker.
 For `map_type=normal`, `map_theme` selects the TMAP driving day/night style.
