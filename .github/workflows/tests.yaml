@@ -105,7 +105,7 @@ jobs:
         run: |
           bash -n launch_chffrplus.sh
           python -m pytest -c /dev/null --rootdir=. --confcutdir=openpilot/common/tests openpilot/common/tests/test_repo_update.py
-          python -m pytest -c /dev/null --rootdir=. --confcutdir=openpilot/selfdrive/carrot/server/tests openpilot/selfdrive/carrot/server/tests/test_auto_update.py openpilot/selfdrive/carrot/server/tests/test_git_config.py
+          python -m pytest -c /dev/null --rootdir=. --confcutdir=openpilot/selfdrive/carrot/server/tests openpilot/selfdrive/carrot/server/tests/test_auto_update.py openpilot/selfdrive/carrot/server/tests/test_git_config.py openpilot/selfdrive/carrot/server/tests/test_branch_offline.py openpilot/selfdrive/carrot/server/tests/test_branch_repositories.py
           python -m pytest -c /dev/null --rootdir=. --confcutdir=openpilot/system/tests openpilot/system/tests/test_launch_order.py openpilot/system/tests/test_runtime_helper_imports.py openpilot/system/tests/test_runtime_python_install.py
           python -m pytest -c /dev/null --rootdir=. --confcutdir=openpilot/system/updated/tests openpilot/system/updated/tests/test_process.py
 
@@ -150,6 +150,13 @@ jobs:
             openpilot/selfdrive/controls/tests/test_longitudinal_braking_gap.py \
             opendbc_repo/opendbc/car/hyundai/tests/test_stock_cruise_adopt.py \
             opendbc_repo/opendbc/car/hyundai/tests/test_camera_set_speed_sync.py
+      - name: Check manual Porter and Ioniq vehicle selection
+        run: >-
+          python -m pytest --noconftest -o addopts='' -q
+          openpilot/common/tests/test_vehicle_selection.py
+          openpilot/selfdrive/ui/tests/test_vehicle_selection.py
+          openpilot/system/manager/test/test_manual_vehicle_startup.py
+          opendbc_repo/opendbc/car/tests/test_car_helpers.py
       - name: Bosch provider replay regression tests
         run: |
           python -m pytest -o addopts='' -q \

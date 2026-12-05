@@ -34,6 +34,12 @@ carrotpilot의 세부 설정은 **Carrot Web에서 모두 확인하고 변경하
 >
 > 코드나 메시지 내부에 `carrotMan`이라는 이름이 남아 있을 수 있지만, 사용자용 CarrotMan 앱을 지원한다는 뜻은 아닙니다.
 
+## 콤마 본체에서 브랜치 변경
+
+시동 OFF 상태에서 **설정 > 소프트웨어**를 열면 업데이트를 확인합니다. **대상 브랜치**를 선택한 뒤 확인이 끝나면 **다운로드**, 완료 후 **설치**를 누릅니다. 선택과 다운로드만으로 재부팅하지 않으며, 설치를 눌러 재부팅해야 적용됩니다. 본체 업데이트는 `origin` 저장소의 브랜치를 사용합니다.
+
+`SoftwareMenu`를 꺼도 본체에서 요청한 확인·다운로드는 실행하고 완료 후 업데이트 프로그램이 종료됩니다. 상시 실행 설정값은 바뀌지 않습니다. 업데이트 비활성화 정책과 주행 중 다운로드·설치 차단은 유지됩니다. 시작하지 못하거나 확인에 실패하면 오류를 표시하므로, 오래된 마지막 확인 날짜를 성공으로 해석하지 마세요.
+
 ## Carrot Web 접속
 
 1. comma 장치와 휴대폰 또는 PC를 같은 네트워크에 연결합니다.
@@ -258,6 +264,8 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 
 `CruiseGapLevels`(갭 단계 수)는 버튼 순환을 2단계부터 차량 최대 단계까지 줄일 수 있으며 기본값은 차량 최대 단계입니다. 2는 TF1·TF2, 3은 TF1~TF3을 사용합니다. 다음 갭 버튼 조작부터 적용하며 사용하지 않는 TF·추종응답성 값은 보관합니다. openpilot 가감속 제어에 적용합니다.
 
+콤마 주행 화면 왼쪽 아래 GAP 숫자·막대 주변의 넓은 영역도 한 번 터치할 때 한 단계 변경합니다. openpilot 가감속 제어가 있는 경우에만 동작하며, [화면 터치 동작](cruise-gap.md#following-gap)은 같은 단계 순환을 따릅니다.
+
 `TFollowGap1`~`TFollowGap4`는 저장값에 `0.01초`를 곱한 시간 간격입니다. 값을 줄이면 선행차와 가까워집니다. 앞차 가속 추종은 `LeadAccelResponse`로 조절합니다. 1~3은 완만한 반응, 4는 빠른 추종, 5는 최대 추종이며 감속 시작 거리를 별도로 기억해 차간을 늘리지는 않습니다.
 
 `LeadAccelResponse`: 앞차가 출발하거나 속도를 높일 때 따라가는 반응을 조절합니다. 낮을수록 차간을 천천히 좁히고, 높을수록 빠르게 따라갑니다. 0은 가속 반응 강화를 끄고, 5는 가장 적극적으로 따라가는 시험 단계입니다. 자세한 동작은 [추종응답성 설명](cruise-gap.md#lead-response)을 확인하세요. 추가 여유의 유지 조건은 TF 거리(속도×TF＋정지거리)의 1.2배까지 적용하고, 1.2~1.5배에서 점차 해제합니다. 1.5배 이상에서는 앞차 속도와 관계없이 여유를 회수합니다.
@@ -284,7 +292,7 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 | CANFD·HDA | `CanfdHDA2`, `HyundaiCanfdClusterDirectTx`, `CanfdDebug`, `HDPuse`, `CcncClusterDisplay`, `CcncTrafficBackground` | HDA2 차량, 계기판 직접 송신, 차로변경 깜빡이 자동, CAN FD 디버그·HDP 기능과 CCNC 계기판 표시 옵션 |
 | 레이더 | `EnableRadarTracks`, `RadarTrackFlip`, `EnableCornerRadar`, `CarrotRadarMode`, `CarrotRadarCutInSensitivity` | SCC 레이더, 전방 트랙 좌우 보정, 코너 레이더와 당근레이더 처리·컷인 감도 |
 | 운전자 모니터링 | `DriverMonitoringEnabled`(검색 전용), `DriverMonitoringMode`, `CarrotVisionEnabled`, `MuteDoor`, `MuteSeatbelt` | 운전자 모니터링과 일부 차량 경고음 처리 |
-| 차량 보조 | `MaxAngleFrames`, `SpeedFromPCM` | 최대 조향각 관련 프레임과 순정 SCC 속도 제어 방식 |
+| 차량 보조 | `MaxAngleFrames`, `SpeedFromPCM` | 콤마 토글의 수동 차종 선택, 최대 조향각 관련 프레임과 순정 SCC 속도 제어 방식 |
 | 기기 하드웨어 | `CommaPedalEnabled`, `HardwareC3xLite` | ACC 미장착 차량의 Comma Pedal 허용 설정, C3X Lite 하드웨어 구성 |
 
 > [!CAUTION]
@@ -334,10 +342,31 @@ Bosch MRRevo14F 수신을 지원하는 버전에서 Bosch MRRevo14F 후보 차�
 
 `HardwareC3xLite`는 일반 C3/C3X에서는 반드시 꺼 두고 C3X Lite에서만 켠 뒤 기기를 재부팅하세요. 이 설정을 켜면 존재하지 않는 앰프를 초기화하지 않아 I2C 재시도로 인한 시작 지연을 없애고, 경고음을 GPIO 부저로 출력합니다. 또한 `micd`, `soundd`, `loggerd`를 실행하지 않고 `RecordAudio`를 끄므로 이 하드웨어 모드에서는 일반 주행 로그 기록을 사용할 수 없습니다.
 
+### 포터·아이오닉5 수동 선택
+
+이 수동 선택 메뉴는 `c3-pht-porter`와 `c3-pht-ioniq`에서 사용합니다.
+
+콤마 **설정 → 토글 → 차량 (재시작)**에서 **포터2 EV** 또는 **아이오닉5 HDA2**를 선택합니다. 시동 OFF 또는 유효한 차량 신호로 확인된 P단 정차 상태에서 선택할 수 있으며, 차종과 아래 네 설정만 변경합니다.
+
+| 설정 | 포터2 EV | 아이오닉5 HDA2 |
+|---|---|---|
+| `HyundaiCameraSCC` | `0` | `2` |
+| `EnableRadarTracks` | `0` | `3` |
+| `CanfdHDA2` | `0` | `1` |
+| `CustomSR` (조향비 ×10) | `202` (20.2) | `140` (14.0) |
+
+포터는 `c3-pht-porter`, 아이오닉5는 `c3-pht-ioniq` 브랜치를 직접 선택하고 주행 전에 재시작하세요. 자동 차종 판별·설정 복원·Git 브랜치 전환은 제거되었습니다. 수동 차종 선택은 능동 VIN·펌웨어 조회를 건너뛰며, CAN 버스 확인과 카메라·모델 시작은 계속 필요합니다.
+
+시동 ON·P단에서 선택하면 재시작할 차종만 예약하고 현재 차종·설정은 유지합니다. 콤마를 재부팅할 때 예약한 차종과 네 설정을 적용합니다. 같은 부팅 중의 프로세스 재시작이나 시동 OFF/ON만으로는 적용하지 않습니다. D/R/N·움직임·차량 신호 이상이나 오래된 신호에서는 선택할 수 없습니다. 시동 OFF에서의 선택은 기존처럼 바로 저장하며 주행 전에 재시작합니다.
+
+조향비는 차량 선택을 적용할 때 변경하며, 이후 직접 조정한 값은 다음 차량 선택 적용 전까지 유지합니다. 조향 강도·GAP·포터 자동 SET·저속 취소·전용 GAP 토글 등 다른 수동 설정은 유지합니다. 포터 전용 기능은 포터 차종에만 적용되므로 아이오닉5에서는 실행되지 않습니다. 공통 조향 설정은 두 차량에 적용될 수 있으므로 차량에 맞게 확인하세요. 자동 재보정은 수행하지 않으므로 다른 차량의 장착 위치로 옮긴 뒤에는 장치 메뉴에서 캘리브레이션을 초기화하세요.
+
 <a id="display"></a>
 ## 화면 표시
 
-화면 표시에는 34개 항목이 있습니다. 외부 HUD 항목은 별도 하드웨어의 화면 구성과 출력 방식을 조정합니다.
+화면 표시에는 35개 항목이 있습니다. 외부 HUD 항목은 별도 하드웨어의 화면 구성과 출력 방식을 조정합니다.
+
+`CarrotNaviOnroad`를 켜면 휴대폰 CarrotNavi가 전송하는 지도를 콤마 주행 화면의 카메라 대신 표시합니다. 속도·운전자 모니터링·안전 경고는 계속 표시하며, 지도 연결이 끊기거나 영상이 멈추면 카메라로 돌아갑니다. 끄면 기존 카메라 화면을 사용합니다.
 
 `ClusterHud`(외부 HUD 활성화)는 **본체 USB에 직접 연결한 HUD**를 켜고 끄는 설정입니다. Jetson에 연결한 HUD는 이 값이 `0`이어도 자동 실행되며, 기본적으로 시동 OFF 시 화면을 끕니다. 시동 OFF에도 표시하려면 기존 `ClusterHudDebug`의 항상 켜기를 사용합니다. 밝기·화면 구성 설정은 Jetson HUD에도 적용됩니다.
 
@@ -352,7 +381,7 @@ Jetson HUD에는 `jetSON` 아래에 Jetson 내부 센서의 최고 온도가 표
 |---|---|---|
 | 정보 표시 | `ShowDebugUI`, `ShowTpms`, `ShowDateTime`, `ShowPathEnd`, `ShowDeviceState`, `ShowLaneInfo`, `ShowRadarInfo`, `ShowRouteInfo`, `ShowPlotMode` | 주행 화면의 디버그, 타이어, 시간, 차선, 레이더와 경로 정보 |
 | 경로 표시 | `ShowPathMode`, `ShowPathColor`, `ShowPathColorCruiseOff`, `ShowPathModeLane`, `ShowPathColorLane` | 레인리스·레인모드·크루즈 OFF 상태의 경로 모양과 색상 |
-| 밝기·주행화면 | `ShowCustomBrightness`, `ShowModelView`, `ShowCameraWithCluster` | 주행 중 밝기, 카메라·모델 표시 조합과 외부 HUD 연결 중 본체 카메라 표시 |
+| 밝기·주행화면 | `ShowCustomBrightness`, `ShowModelView`, `ShowCameraWithCluster`, `CarrotNaviOnroad` | 주행 중 밝기, 카메라·모델 표시 조합과 외부 HUD 연결 중 본체 카메라 표시 |
 | 외부 HUD·기본 | `ClusterHud`, `ClusterHudBrightness`, `ClusterHudOrientation`, `ClusterHudMirror`, `ClusterHudTheme`, `ClusterNaviMapTheme`, `ClusterNaviMapType`, `ClusterNaviMapFps` | TURZX 외부 HUD, 밝기, 화면 회전, 미러링과 지도 테마 |
 | 외부 HUD·화면·카메라 | `ClusterHudEncoder`, `ClusterHudScreenMode`, `ClusterHudPanelLayout`, `ClusterHudCameraViewMode` | 인코더와 화면·카메라·좌우 패널 구성 |
 | 외부 HUD·레이더 표시 | `ClusterHudRadarInfo`, `ClusterHudRadarDisplay`, `ClusterHudRadarSourceColor` | 외부 HUD의 레이더 정보와 색상 |

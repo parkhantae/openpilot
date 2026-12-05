@@ -34,6 +34,12 @@ An accelerometer-detected suspected horizontal impact of at least 1.5g displays 
 >
 > A `carrotMan` name may still appear inside code or messages. It does not mean that the former user app is supported.
 
+## Changing branches on the comma device
+
+With ignition OFF, open **Settings > Software** to check for updates. Select a **Target Branch**, then press **Download** after the check and **Install** after download completes. Selection and download do not request a reboot; Install reboots to apply the update. Native updates use branches from the `origin` repository.
+
+With `SoftwareMenu` off, an explicit device check or download still runs and the updater exits afterward. The background preference stays unchanged. Disabled-update policy and onroad download/install blocking remain in force. Startup and check failures are displayed; an old last-check date does not establish a successful check.
+
 ## Connecting to Carrot Web
 
 1. Connect the comma device and your phone or computer to the same network.
@@ -254,6 +260,8 @@ Eco caps lead response at 2 and Safe at 3; Normal and High retain the selected v
 
 `CruiseGapLevels` (Gap cycle levels) limits button cycling to 2 through the vehicle-supported maximum, which is the default. 2 uses TF1 and TF2; 3 uses TF1 through TF3. It applies on the next gap-button press and preserves unused TF and following responsiveness values. Applies with openpilot longitudinal control.
 
+The broad touch area around the lower-left GAP number and bars on the comma driving screen also changes one level per tap. It works only with openpilot longitudinal control and follows the [same gap cycle](cruise-gap.md#following-gap).
+
 `TFollowGap1` through `TFollowGap4` are stored in hundredths of a second. Lower values reduce the time gap. Use `LeadAccelResponse` for acceleration response: levels 1–3 are gradual, 4 is quick, and 5 retains maximum response. Braking-onset distance is not separately remembered to enlarge the gap.
 
 `LeadAccelResponse`: Adjusts how the car follows a lead vehicle as it starts or speeds up. Lower levels close the gap more gradually; higher levels follow more quickly. Level 0 turns off the acceleration boost, and level 5 is the most responsive test setting. See [Following responsiveness](cruise-gap.md#lead-response) for details. Extra-headroom hold conditions apply up to 1.2 times TF distance (speed × TF + stopping distance), ease progressively from 1.2 to 1.5 times, and no longer pause recovery at or above 1.5 times regardless of lead speed.
@@ -280,7 +288,7 @@ These settings describe the car, harness, and device hardware configuration. Do 
 | CAN FD/HDA | `CanfdHDA2`, `HyundaiCanfdClusterDirectTx`, `CanfdDebug`, `HDPuse`, `CcncClusterDisplay`, `CcncTrafficBackground` | HDA2 selection, cluster direct send, lane-change auto blinker, CAN FD diagnostics, HDP, and CCNC cluster display options |
 | Radar | `EnableRadarTracks`, `RadarTrackFlip`, `EnableCornerRadar`, `CarrotRadarMode`, `CarrotRadarCutInSensitivity` | SCC radar, front-track orientation, corner radar, and Carrot Radar processing and cut-in sensitivity |
 | Driver monitoring | `DriverMonitoringEnabled` (search only), `DriverMonitoringMode`, `CarrotVisionEnabled`, `MuteDoor`, `MuteSeatbelt` | Driver monitoring and selected vehicle alerts |
-| Vehicle assistance | `MaxAngleFrames`, `SpeedFromPCM` | Steering-angle frames and stock-SCC speed control |
+| Vehicle assistance | `MaxAngleFrames`, `SpeedFromPCM` | Manual vehicle selection in comma Toggles, steering-angle frames and stock-SCC speed control |
 | Device hardware | `CommaPedalEnabled`, `HardwareC3xLite` | Comma Pedal permission for vehicles without ACC, and C3X Lite hardware configuration |
 
 > [!CAUTION]
@@ -342,10 +350,31 @@ A saved change takes effect at the **next vehicle-parameter initialization**; it
 
 `HardwareC3xLite` must remain off on standard C3 and C3X hardware. Enable it only on a C3X Lite, then reboot the device. The setting skips the unavailable amplifier so startup is not delayed by I2C retries, uses the GPIO buzzer for alerts, disables `micd`, `soundd`, and `loggerd`, and turns off `RecordAudio`. Normal route logging is unavailable while this hardware mode is enabled.
 
+### Porter–Ioniq 5 manual vehicle selection
+
+This manual selector is available on both `c3-pht-porter` and `c3-pht-ioniq`.
+
+On the comma, open **Settings → Toggles → Vehicle (restart)** and select **Porter II EV** or **Ioniq 5 HDA2**. Selection is available with ignition off or with valid vehicle feedback confirming stopped in Park, and changes the vehicle and these four settings.
+
+| Setting | Porter II EV | Ioniq 5 HDA2 |
+|---|---|---|
+| `HyundaiCameraSCC` | `0` | `2` |
+| `EnableRadarTracks` | `0` | `3` |
+| `CanfdHDA2` | `0` | `1` |
+| `CustomSR` (steering ratio ×10) | `202` (20.2) | `140` (14.0) |
+
+Manually choose `c3-pht-porter` for the Porter or `c3-pht-ioniq` for the Ioniq 5, then restart before driving. Automatic identification, preset restoration and Git branch switching have been removed. Manual selection skips active VIN/firmware queries; passive CAN bus detection and camera/model startup are still required.
+
+An ignition-on Park selection queues the next vehicle and leaves the current vehicle and settings unchanged. Reboot the comma to apply the queued vehicle and four settings. Process restarts or cycling ignition within the same OS boot do not apply it. Drive, Reverse, Neutral, motion, invalid CAN or stale vehicle feedback block selection. Ignition-off choices retain immediate storage and still require a restart before driving.
+
+The ratio preset changes when a vehicle selection is applied; later manual adjustments remain until the next selection is applied. Other manual settings, including steering strength, GAP and Porter automatic SET, low-speed cancellation and dedicated GAP toggles, are preserved. Porter-specific features run only on the Porter and remain inactive on the Ioniq 5. Shared steering settings can affect both cars; check them for the selected vehicle. Calibration is no longer reset automatically: reset calibration in the Device menu after moving to the other vehicle's mounting position.
+
 <a id="display"></a>
 ## Display
 
-Display contains 34 settings. External-HUD settings control the layout and output of separate display hardware.
+Display contains 35 settings. External-HUD settings control the layout and output of separate display hardware.
+
+`CarrotNaviOnroad` replaces the on-device road camera with the map streamed by the phone CarrotNavi app. Speed, driver monitoring and safety alerts remain visible. Disconnected or stalled map input returns to the road camera; switching the setting off keeps the normal camera view.
 
 `ClusterHud` (External HUD Display) switches a **direct USB HUD** on or off. A HUD connected to Jetson starts automatically even when this value is `0`, and normally turns its display off with ignition. Use the existing always-on `ClusterHudDebug` modes to keep it visible offroad. Brightness and layout settings also apply to the Jetson HUD.
 
@@ -360,7 +389,7 @@ With `CarrotVisionEnabled` on, the external HUD and web camera view can be used 
 |---|---|---|
 | Information | `ShowDebugUI`, `ShowTpms`, `ShowDateTime`, `ShowPathEnd`, `ShowDeviceState`, `ShowLaneInfo`, `ShowRadarInfo`, `ShowRouteInfo`, `ShowPlotMode` | Debug, tire, time, lane, radar, and route information |
 | Path | `ShowPathMode`, `ShowPathColor`, `ShowPathColorCruiseOff`, `ShowPathModeLane`, `ShowPathColorLane` | Path shape and color by driving state |
-| Brightness/on-road view | `ShowCustomBrightness`, `ShowModelView`, `ShowCameraWithCluster` | Brightness, camera/model composition, and the on-device camera while the external HUD is connected |
+| Brightness/on-road view | `ShowCustomBrightness`, `ShowModelView`, `ShowCameraWithCluster`, `CarrotNaviOnroad` | Brightness, camera/model composition, and the on-device camera while the external HUD is connected |
 | External HUD | `ClusterHud`, `ClusterHudBrightness`, `ClusterHudOrientation`, and related `ClusterHud*` settings | Supported TURZX HUD layout, live brightness, screen rotation, camera, radar, and encoder options |
 
 For RAV4 2022 with the ARS display stream, `ShowRadarInfo=3` on the standard device
