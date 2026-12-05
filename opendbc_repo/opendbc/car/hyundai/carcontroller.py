@@ -10,7 +10,9 @@ from opendbc.car.hyundai.carstate import CarState
 from opendbc.car.hyundai.porter_cancel import PorterCancelButtons
 from opendbc.car.hyundai.porter_main_set import PorterMainSet, porter_can_clock_nanos
 from opendbc.car.hyundai.porter_pedal_set import PorterPedalSet, pedal_set_profile_ready
-from opendbc.car.hyundai.porter import PorterCruiseButtons, porter_steer_request_frames, porter_auto_set_speed_valid
+from opendbc.car.hyundai.porter import (
+  PorterCruiseButtons, porter_steer_request_frames, porter_auto_set_speed_valid, PORTER_PEDAL_SET_MIN_HOLD_S,
+)
 from opendbc.car.hyundai.porter_steering import apply_porter_steer_torque_limits
 from opendbc.car.hyundai.stopping import CanfdStopping
 from opendbc.car.hyundai.steering_handover import SteeringHandover
@@ -210,7 +212,8 @@ class CarController(CarControllerBase):
                                          allow_startup_gas=any(c.safetyParam in (58369, 60417) for c in CP.safetyConfigs),
                                          two_press=any(c.safetyParam in (15361, 15489) for c in CP.safetyConfigs),
                                          single_press=True,
-                                         long_press=any(c.safetyParam == 15489 for c in CP.safetyConfigs))
+                                         long_press=any(c.safetyParam == 15489 for c in CP.safetyConfigs),
+                                         minimum_pedal_hold_s=PORTER_PEDAL_SET_MIN_HOLD_S)
     self.porter_cancel_buttons = PorterCancelButtons()
     self.porter_main_params = Params()
 

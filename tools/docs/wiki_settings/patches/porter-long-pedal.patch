@@ -1,0 +1,207 @@
+--- a/EN-Auto-Cruise-Accelerator-Tap-Start-Speed.md
++++ b/EN-Auto-Cruise-Accelerator-Tap-Start-Speed.md
+@@ -31 +31,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="c88a374b0b7e4d5de4cd0644794ce341b812a6c960100ef3846394ca9e63edbb" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### Behavior
++
++An accelerator tap is a press and release shorter than 0.4s. This value sets its minimum operating speed, not its duration.
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### Usage
++
++On Porter, a short tap is not an automatic SET cue. SET separately requires a fresh press of at least 1s before release, the relevant toggle and existing vehicle conditions.
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### Reference
++
++Other vehicles retain their existing pedal-duration policy.
++<!-- CARROT:SECTION:END REFERENCE -->
+--- a/EN-Auto-update-Cruise-speed.md
++++ b/EN-Auto-update-Cruise-speed.md
+@@ -29 +29,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="eceb1abaf7c9a0278bc0c0c8fdf62e315599055d1f6038aef847ad40ea262fd2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### Behavior
++
++Selects speed at accelerator release rather than pedal peak. Porter conventional cruise requires a fresh press of at least 1s and release at least 1km/h above the OEM setting. Other vehicles retain their existing roughly 0.4s threshold and tap actions.
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### Usage
++
++During existing cruise operation, a clear planner/lead/navigation limit permits one SET− press and release, at most three frames/60ms. Initial dispatch must start within 0.1s of release, with 0.5s for confirmation. This is independent of standby auto SET; another attempt requires 3s after the last transmission and a new pedal input.
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### Reference
++
++Taps and holds from 0.4s to less than 1s send no Porter SET. Brake, cancellation, buttons, invalid input or a target change discard the cue. Current deceleration constraints and Panda limits remain; ECU acceptance is not guaranteed.
++<!-- CARROT:SECTION:END REFERENCE -->
+--- a/EN-Porter-automatic-SET-from-MAIN-standby.md
++++ b/EN-Porter-automatic-SET-from-MAIN-standby.md
+@@ -29 +29,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### Behavior
++
++From confirmed MAIN standby, a fresh accelerator press of at least 1s followed by release requests one SET− press and release. At most six frames/120ms; actual OEM ON ends remaining SET frames. Taps and holds from 0.4s to less than 1s send no SET.
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### Usage
++
++With a compatible host/Panda profile, enable and restart, boot with MAIN OFF, then confirm standby with MAIN ON. Existing target/dashboard/wheel speed, drive gear, valid input, lead, MAIN settling and 3s retry-quiet conditions remain. There is no extra one-second wait after release; blocked or expired cues are never queued.
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### Reference
++
++The one-second threshold is a host pedal-intent check. SET pulse budget, Panda authorization/transmission limits and the ordinary 0.1s first-request window after release remain. Confirmed comma-speed synchronization requires the same long pedal input; ECU acceptance is not guaranteed.
++<!-- CARROT:SECTION:END REFERENCE -->
+--- a/KO-오토크루즈-엑셀톡-시작속도.md
++++ b/KO-오토크루즈-엑셀톡-시작속도.md
+@@ -31 +31,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="c88a374b0b7e4d5de4cd0644794ce341b812a6c960100ef3846394ca9e63edbb" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### 동작
++
++엑셀 톡은 0.4초 미만 밟았다 놓는 입력입니다. 이 값은 톡의 지속시간이 아니라 동작 가능한 시작속도이며 설정속도 이상에서 기존 톡 동작을 사용합니다.
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### 사용
++
++포터에서는 짧은 톡을 자동 SET 입력으로 쓰지 않습니다. 자동 SET은 별도로 1초 이상 새로 밟았다 놓아야 하며 기존 토글과 차량 조건을 충족해야 합니다.
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### 참고
++
++포터 이외 차량의 기존 페달 시간 정책은 바꾸지 않습니다.
++<!-- CARROT:SECTION:END REFERENCE -->
+--- a/KO-자동크루즈속도-업데이트.md
++++ b/KO-자동크루즈속도-업데이트.md
+@@ -29 +29,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="eceb1abaf7c9a0278bc0c0c8fdf62e315599055d1f6038aef847ad40ea262fd2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### 동작
++
++주행 중 엑셀 해제 속도를 선택하며 최고속도는 저장하지 않습니다. 포터 일반 크루즈는 새로 1초 이상 밟고 순정 설정보다 1km/h 이상 빠르게 놓을 때 현재속도 SET을 요청합니다. 다른 차량의 기존 약 0.4초 기준과 톡 동작은 유지합니다.
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### 사용
++
++현재 크루즈가 켜져 있고 플래너·앞차·내비가 허용할 때 SET− 한 번과 해제를 요청합니다. 최대3프레임/60ms이며 첫 송신은 해제 후0.1초 이내, 응답 확인은0.5초까지입니다. 대기 자동 SET 토글과 독립적이고 새 시도에는 마지막 송신 후3초와 새 페달 입력이 필요합니다.
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### 참고
++
++0.4초 미만 톡과 0.4초 이상~1초 미만 입력은 포터 SET을 보내지 않습니다. 브레이크·취소·버튼·무효 신호·목표 변경은 입력을 폐기합니다. 현재 감속 제한과 Panda 한도는 유지하며 실제 차량 수락을 보장하지 않습니다.
++<!-- CARROT:SECTION:END REFERENCE -->
+--- a/KO-포터-MAIN-대기-중-자동-SET.md
++++ b/KO-포터-MAIN-대기-중-자동-SET.md
+@@ -29 +29,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### 동작
++
++확인된 MAIN 대기에서 새로 엑셀을 1초 이상 밟았다 놓으면 SET− 한 번과 해제를 요청합니다. 누름은 최대6프레임/120ms이며 실제 순정 ON이 확인되면 남은 SET을 중단합니다. 0.4초 미만 톡과 0.4초 이상~1초 미만 입력은 SET을 보내지 않습니다.
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### 사용
++
++호환되는 호스트·Panda 프로필에서 ON 후 재시작하고, MAIN OFF에서 부팅한 뒤 MAIN ON으로 대기를 확인합니다. 기존 목표·계기판·바퀴 속도, D단·신호·앞차 조건과 MAIN 안정화·3초 재시도 대기는 유지합니다. 해제 후 추가1초 대기는 없으며 막히거나 만료된 입력을 나중에 실행하지 않습니다.
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### 참고
++
++1초 기준은 호스트의 페달 의도 판정입니다. SET 누름 상한·Panda 허가·송신 제한과 해제 후0.1초의 일반 요청 기회는 바꾸지 않습니다. 성공 확인 후 콤마 속도 동기화도 같은 긴 페달 입력을 요구하며 실제 차량 수락을 보장하지 않습니다.
++<!-- CARROT:SECTION:END REFERENCE -->
+--- a/ZH-波特-MAIN待机自动SET.md
++++ b/ZH-波特-MAIN待机自动SET.md
+@@ -29 +29,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### 行为
++
++确认MAIN待机后，重新踩油门至少1秒再松开，请求一次SET−并释放。最多6帧/120毫秒；确认原厂开启后结束剩余SET帧。短踩及0.4秒至不足1秒输入不发送SET。
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### 使用
++
++使用匹配的主机/Panda配置，开启设置并重启，MAIN关闭启动后按MAIN确认待机。保留目标、仪表和轮速、D挡、有效信号、前车、MAIN稳定及3秒重试等待条件。松开后不额外等待1秒；受阻或过期触发不排队。
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### 参考
++
++1秒仅为主机油门意图判定。SET按下预算、Panda许可及发送限制和松开后通常0.1秒的首次请求窗口不变。确认后的comma速度同步也要求同一长踩输入，不保证车辆接受。
++<!-- CARROT:SECTION:END REFERENCE -->
+--- a/ZH-自动巡航-踩油门起步速度.md
++++ b/ZH-自动巡航-踩油门起步速度.md
+@@ -31 +31,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="c88a374b0b7e4d5de4cd0644794ce341b812a6c960100ef3846394ca9e63edbb" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### 行为
++
++短踩油门指踩下后不足0.4秒松开。本值设置短踩动作的起始速度，不调节持续时间。
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### 使用
++
++波特不把短踩作为自动SET触发。自动SET另需重新踩下至少1秒后松开，并满足对应开关及原有车辆条件。
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### 参考
++
++其他车辆保留原有油门持续时间规则。
++<!-- CARROT:SECTION:END REFERENCE -->
+--- a/ZH-自动更新巡航速度.md
++++ b/ZH-自动更新巡航速度.md
+@@ -29 +29,19 @@
+-<!-- CARROT:REVIEW reviewed-for="" -->
++<!-- CARROT:REVIEW reviewed-for="eceb1abaf7c9a0278bc0c0c8fdf62e315599055d1f6038aef847ad40ea262fd2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++
++<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
++### 行为
++
++选择松油门时的速度，不保存峰值。波特普通巡航需重新踩下至少1秒，且松开时高于原厂设定至少1km/h。其他车辆保留原有约0.4秒门限和短踩动作。
++<!-- CARROT:SECTION:END BEHAVIOR -->
++
++<!-- CARROT:SECTION:BEGIN USAGE -->
++### 使用
++
++仅在巡航已开启且规划、前车和导航允许时请求一次SET−并释放，最多3帧/60毫秒。首次发送须在松开后0.1秒内开始，最多等待0.5秒确认。独立于待机自动SET；下次需距最后发送3秒并重新操作油门。
++<!-- CARROT:SECTION:END USAGE -->
++
++<!-- CARROT:SECTION:BEGIN REFERENCE -->
++### 参考
++
++短踩及0.4秒至不足1秒输入不发送波特SET。制动、取消、按钮、无效输入或目标变化丢弃触发。保留当前减速约束及Panda限制，不保证车辆接受。
++<!-- CARROT:SECTION:END REFERENCE -->

@@ -1,6 +1,6 @@
 import unittest
 from opendbc.car.hyundai.porter_main_set import PorterMainSet
-from opendbc.car.hyundai.porter import porter_auto_set_speed_valid
+from opendbc.car.hyundai.porter import porter_auto_set_speed_valid, PORTER_PEDAL_SET_MIN_HOLD_S
 
 
 class TestPorterMainSet(unittest.TestCase):
@@ -28,7 +28,8 @@ class TestPorterMainSet(unittest.TestCase):
     code = compile(ast.Module(body=[node], type_ignores=[]), 'actual_porter_startup_init', 'exec')
     for profile in (1025,9217,11265,15361,15489,25601,58369,60417):
       obj = NS()
-      exec(code, dict(self=obj, CP=NS(safetyConfigs=[NS(safetyParam=profile)]), PorterMainSet=PorterMainSet))
+      exec(code, dict(self=obj, CP=NS(safetyConfigs=[NS(safetyParam=profile)]), PorterMainSet=PorterMainSet,
+                      PORTER_PEDAL_SET_MIN_HOLD_S=PORTER_PEDAL_SET_MIN_HOLD_S))
       self.assertEqual(obj.porter_main_set.allow_startup_gas, profile in (58369,60417))
       self.assertEqual(obj.porter_main_set.main, profile in (25601,58369,60417))
       self.assertEqual(obj.porter_main_set.two_press, profile in (15361,15489))

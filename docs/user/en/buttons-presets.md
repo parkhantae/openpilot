@@ -260,7 +260,9 @@ Remember that SET/- in custom mode 3 does not walk backward through the preset t
 
 ### Porter accelerator-release SET during active cruise
 
-Porter conventional cruise compares against the **OEM setting**. A fresh press of at least 0.1s released at least 1km/h above the OEM setting selects release speed and takes priority over the short-tap preset in this case. For example, with comma at 60 and OEM at 47, release at 58 selects 58 on comma too. On current profiles 1025/15489 with `SpeedFromPCM=0`, when the planner, lead and navigation allow that speed, the next fresh CAN opportunity requests **one SET− press → release** (at most 3 frames/60ms). Only stale GAP recovery memory is rebased; current lead and deceleration limits remain.
+On Porter, an accelerator tap is shorter than 0.4s and is not a SET cue. Holds from 0.4s to less than 1s also send no SET. Only a fresh press of at least 1s before release qualifies for MAIN-standby auto SET or active-cruise current-speed SET, respectively subject to `PorterAutoSetMain` or `AutoGasSyncSpeed` and existing vehicle conditions. There is no extra one-second wait after release; SET pulse duration/count and Panda transmission limits are unchanged.
+
+Porter conventional cruise compares against the **OEM setting**. A fresh press of at least 1s released at least 1km/h above the OEM setting selects release speed; short taps are separate inputs. For example, with comma at 60 and OEM at 47, release at 58 selects 58 on comma too. On current profiles 1025/15489 with `SpeedFromPCM=0`, when the planner, lead and navigation allow that speed, the next fresh CAN opportunity requests **one SET− press → release** (at most 3 frames/60ms). Only stale GAP recovery memory is rebased; current lead and deceleration limits remain.
 
 Initial dispatch must start within 0.1s of release, with up to 0.5s for confirmation. That cue is not retried; another attempt requires 3s after the last transmission and a new pedal press. Brake, CANCEL, driver input, selection changes or loss of eligibility discard the remaining input. This is independent of the standby auto-SET toggle; actual speed holding and ECU acceptance still need confirmation.
 
@@ -272,7 +274,7 @@ Settings > Vehicle & Hardware > Porter Only includes **Porter: automatic SET fro
 
 If actual stock cruise ON is observed within 0.5s of the qualified automatic-SET release cue, initialize the comma target once from the first confirmed stock setting. No response, driver input, cancellation or lost eligibility does not automatically raise the old target.
 
-In confirmed MAIN standby, each fresh gas press of at least 0.1s followed by release requests **one SET− press → release**, regardless of engagement/lateral activity. Send on the next new CAN sample without extra release-confirmation dwell; do not schedule a second press. A press is at most six frames/120ms. Actual stock ON stops remaining SET frames and sends release. This does not mean one CAN frame or guarantee exact speed latching at pedal release.
+In confirmed MAIN standby, each fresh gas press of at least 1s followed by release requests **one SET− press → release**, regardless of engagement/lateral activity. Send on the next new CAN sample without extra release-confirmation dwell; do not schedule a second press. A press is at most six frames/120ms. Actual stock ON stops remaining SET frames and sends release. This does not mean one CAN frame or guarantee exact speed latching at pedal release.
 
 Initial target, dashboard and both front-left/rear-right wheel speeds must be 30–160km/h, with `SpeedFromPCM=0`, drive gear, 0.5s MAIN settling and valid vehicle/planner/radar inputs. Dashboard speed alone or MAIN OFF cannot authorize a start. Releases at low speed or invalid conditions require a new pedal cycle after recovery; they are never executed later.
 

@@ -539,25 +539,27 @@ class TestPorterMessagePath(unittest.TestCase):
 
   def test_production_constructor_and_message_path_use_one_pedal_press(self):
     from opendbc.car.hyundai.porter_main_set import PorterMainSet
+    from opendbc.car.hyundai.porter import PORTER_PEDAL_SET_MIN_HOLD_S
     tree = ast.parse((Path(__file__).resolve().parents[1] / "carcontroller.py").read_text())
     assignment = next(n for n in ast.walk(tree) if isinstance(n, ast.Assign) and
                       isinstance(n.targets[0], ast.Attribute) and n.targets[0].attr == 'porter_main_set')
-    for profile, engage_at, expected in ((15361,None, [(100,2),(102,2),(104,2),(106,0)]),
-                                         (15361,103, [(100,2),(102,2),(104,0)]),
-                                         (15489,None, [(100,2),(102,2),(104,2),(106,2),(108,2),(110,2),(112,0)]),
-                                         (15489,103, [(100,2),(102,2),(104,0)])):
+    for profile, engage_at, expected in ((15361,None, [(120,2),(122,2),(124,2),(126,0)]),
+                                         (15361,123, [(120,2),(122,2),(124,0)]),
+                                         (15489,None, [(120,2),(122,2),(124,2),(126,2),(128,2),(130,2),(132,0)]),
+                                         (15489,123, [(120,2),(122,2),(124,0)])):
       with self.subTest(engage_at=engage_at):
         self.setUp()
         self.controller.CP.safetyConfigs = [NS(safetyParam=profile)]
         exec(compile(ast.Module(body=[assignment], type_ignores=[]), 'actual_main_set_constructor', 'exec'),
-             dict(self=self.controller, CP=self.controller.CP, PorterMainSet=PorterMainSet))
+             dict(self=self.controller, CP=self.controller.CP, PorterMainSet=PorterMainSet,
+                  PORTER_PEDAL_SET_MIN_HOLD_S=PORTER_PEDAL_SET_MIN_HOLD_S))
         self.controller.porter_main_params = NS(get_bool=lambda key: True)
         self.cs.out.wheelSpeeds = NS(fl=50/3.6, rr=50/3.6)
         self.cc.hudControl.setSpeed = 50/3.6
         outputs = []
         for frame in range(180):
           stock = engage_at is not None and frame >= engage_at
-          gas = 20 <= frame < 100
+          gas = 20 <= frame < 120
           self.controller.frame = frame
           self.cs.cp._last_update_nanos = 1_000_000_000 + frame * 10_000_000
           self.cs.cp.ts_nanos['CLU11']['counter'] = 1_000_000_000 + (frame // 2) * 20_000_000

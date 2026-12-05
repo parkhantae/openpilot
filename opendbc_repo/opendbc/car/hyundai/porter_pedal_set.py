@@ -27,7 +27,10 @@ def pedal_capture_safe(speed, target, ego, distance, relative, *, visible, held,
 
 
 class PorterPedalCapture:
-  def __init__(self):
+  def __init__(self, minimum_pedal_hold_s=.1):
+    if not math.isfinite(minimum_pedal_hold_s) or minimum_pedal_hold_s < .1:
+      raise ValueError('Invalid pedal hold duration')
+    self.minimum_pedal_hold_s = minimum_pedal_hold_s
     self.last_time = None
     self.previous_gas = None
     self.gas_since = None
@@ -50,7 +53,7 @@ class PorterPedalCapture:
       if self.previous_gas is False:
         self.gas_since = now
     elif self.previous_gas:
-      cue = self.gas_since is not None and now - self.gas_since >= .1 - 1e-9
+      cue = self.gas_since is not None and now - self.gas_since >= self.minimum_pedal_hold_s - 1e-9
       self.gas_since = None
     self.previous_gas = gas
     return cue

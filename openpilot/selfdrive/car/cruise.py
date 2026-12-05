@@ -11,7 +11,7 @@ from openpilot.selfdrive.car.toyota_pcm_speed import ToyotaPcmSetSpeedSync
 from openpilot.selfdrive.car.porter_set_speed import PorterSetSpeedSync
 
 from opendbc.car import structs
-from opendbc.car.hyundai.porter import pcm_cruise_min_kph, porter_conventional_cruise
+from opendbc.car.hyundai.porter import pcm_cruise_min_kph, porter_conventional_cruise, PORTER_PEDAL_SET_MIN_HOLD_S
 GearShifter = structs.CarState.GearShifter
 
 
@@ -172,7 +172,7 @@ class VCruiseCarrot:
     self.v_cruise_kph_last = 20
     self._cruise_speed_initialized = False
     self.toyota_pcm_speed_sync = ToyotaPcmSetSpeedSync(V_CRUISE_MAX)
-    self.porter_set_speed_sync = PorterSetSpeedSync()
+    self.porter_set_speed_sync = PorterSetSpeedSync(minimum_pedal_hold_s=PORTER_PEDAL_SET_MIN_HOLD_S)
     self.porter_auto_set_main = False
 
     self.enabled_last = False
@@ -917,10 +917,10 @@ class VCruiseCarrot:
     elif self._gas_pressed_count == -1:
       base_kph = self._gas_sync_base_kph
       self._gas_sync_base_kph = None
-      # Porter active SET uses a fresh >=0.1s driver press. Other cars keep
+      # Porter active SET uses a fresh one-second driver press. Other cars keep
       # their existing short-tap behavior; this never grants engagement.
       minimum = pcm_cruise_min_kph(self.CP) if self.CP.pcmCruise else self._cruise_speed_min
-      duration_ok = (self._gas_pressed_count_last >= 10 if porter_conventional_cruise(self.CP) else
+      duration_ok = (self._gas_pressed_count_last * .01 >= PORTER_PEDAL_SET_MIN_HOLD_S - 1e-9 if porter_conventional_cruise(self.CP) else
                      self._gas_pressed_count_last > self._gas_tok_timer)
       faster = (base_kph is not None and
                 (self.v_ego_kph_set >= base_kph + 1 - 1e-5 if porter_conventional_cruise(self.CP) else

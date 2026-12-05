@@ -6,7 +6,10 @@ from opendbc.car.hyundai.porter import porter_conventional_cruise
 
 
 class PorterSetSpeedSync:
-  def __init__(self):
+  def __init__(self, minimum_pedal_hold_s=.1):
+    if not math.isfinite(minimum_pedal_hold_s) or minimum_pedal_hold_s < .1:
+      raise ValueError('Invalid pedal hold duration')
+    self.minimum_pedal_hold_s = minimum_pedal_hold_s
     self.last_time = None
     self.previous_gas = False
     self.previous_stock = False
@@ -47,7 +50,7 @@ class PorterSetSpeedSync:
       return None
     if release:
       cluster = round(CS.vEgoCluster * 3.6, 3)
-      if self.press_since is not None and now - self.press_since >= 0.1 - 1e-9 and (not stock or rising) and math.isfinite(cluster) and 30 <= cluster <= 160:
+      if self.press_since is not None and now - self.press_since >= self.minimum_pedal_hold_s - 1e-9 and (not stock or rising) and math.isfinite(cluster) and 30 <= cluster <= 160:
         self.pending_since = now
         self.requested = False
       self.press_since = None

@@ -16,7 +16,7 @@ from collections import deque
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.hyundai.porter import (
   PorterLeadTracker, porter_gap_time_s, pcm_cruise_min_kph, porter_navi_target_kph, porter_auto_set_speed_valid,
-  porter_lead_reaction_s, porter_plan_allows_recovery,
+  porter_lead_reaction_s, porter_plan_allows_recovery, PORTER_PEDAL_SET_MIN_HOLD_S,
 )
 from opendbc.car.hyundai.porter_cancel import PorterLowSpeedCancel, porter_cancel_target, porter_cancel_speed_kph
 from opendbc.car.hyundai.porter_pedal_set import PorterPedalCapture, pedal_capture_safe, pedal_set_profile_ready
@@ -112,7 +112,7 @@ class Controls:
     self.carrot_controls = CarrotControls(self.CP)
     self.porter_lead_tracker = PorterLeadTracker()
     self.porter_low_speed_cancel = PorterLowSpeedCancel()
-    self.porter_pedal_capture = PorterPedalCapture()
+    self.porter_pedal_capture = PorterPedalCapture(minimum_pedal_hold_s=PORTER_PEDAL_SET_MIN_HOLD_S)
 
   def update_porter_pedal_set(self, CS, CC, lp, desired_kph):
     hud = CC.hudControl

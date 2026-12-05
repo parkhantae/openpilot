@@ -67,27 +67,27 @@ def setup(request, tmp_path, monkeypatch):
 
 def test_release_uses_current_speed_instead_of_peak_and_does_not_follow_coasting(setup):
   s = setup
-  assert s.tick(True, 100, 60) == 70  # Old implementation captured 100 here.
+  assert s.tick(True, 100, 120) == 70  # Old implementation captured 100 here.
   assert s.tick(False, 85) == 85
   assert s.tick(False, 80, 80) == 85
   assert len(s.logs) == 1
-  assert s.tick(True, 110, 60) == 85
+  assert s.tick(True, 110, 120) == 85
   assert s.tick(False, 95) == 95
   assert len(s.logs) == 2
 
 
 def test_release_below_original_setting_does_not_reduce_or_capture_peak(setup):
   s = setup
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   assert s.tick(False, 65) == 70
   assert not s.logs
 
 
-def test_qualified_porter_release_takes_priority_over_short_tap_preset(setup):
+def test_short_release_does_not_select_porter_set_speed(setup):
   s = setup
   s.tick(True, 75, 15)
-  assert s.tick(False, 75) == (75 if s.helper.CP.pcmCruise else 80)
-  assert bool(s.logs) == s.helper.CP.pcmCruise
+  assert s.tick(False, 75) == (70 if s.helper.CP.pcmCruise else 80)
+  assert not s.logs
 
 
 @pytest.mark.parametrize('selected,stock,release', [(60, 47, 58.125), (55, 30, 47.125)])
@@ -95,7 +95,7 @@ def test_release_below_comma_selection_but_above_oem_uses_current_speed(setup, s
   s = setup
   s.helper.v_cruise_kph = s.helper.v_cruise_cluster_kph = selected
   s.cs.cruiseState.speed = stock / 3.6
-  s.tick(True, release, 60)
+  s.tick(True, release, 120)
   assert s.tick(False, release) == (round(release) if s.helper.CP.pcmCruise else selected)
   assert bool(s.logs) == s.helper.CP.pcmCruise
 
@@ -103,7 +103,7 @@ def test_release_below_comma_selection_but_above_oem_uses_current_speed(setup, s
 def test_option_off_does_not_sync_on_hold_or_release(setup):
   s = setup
   s.params.put_int('AutoGasSyncSpeed', 0)
-  assert s.tick(True, 100, 60) == 70
+  assert s.tick(True, 100, 120) == 70
   assert s.tick(False, 85) == 70
   assert not s.logs
 
@@ -111,7 +111,7 @@ def test_option_off_does_not_sync_on_hold_or_release(setup):
 def test_enabling_mid_pedal_requires_a_new_press(setup):
   s = setup
   s.params.put_int('AutoGasSyncSpeed', 0)
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   s.params.put_int('AutoGasSyncSpeed', 1)
   s.tick(True, 100, 20)
   assert s.tick(False, 85) == 70
@@ -120,7 +120,7 @@ def test_enabling_mid_pedal_requires_a_new_press(setup):
 
 def test_disabling_mid_pedal_revokes_capture(setup):
   s = setup
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   s.params.put_int('AutoGasSyncSpeed', 0)
   s.tick(True, 100, 20)
   assert s.tick(False, 85) == 70
@@ -131,7 +131,7 @@ def test_disabling_mid_pedal_revokes_capture(setup):
                                          'canTimeout', 'cc_enabled', 'cancel'])
 def test_interruption_during_pedal_cannot_be_reused_after_recovery(setup, interruption):
   s = setup
-  s.tick(True, 100, 45)
+  s.tick(True, 100, 120)
   if interruption == 'cc_enabled':
     s.cc.enabled = False
   elif interruption == 'cancel':
@@ -152,7 +152,7 @@ def test_interruption_during_pedal_cannot_be_reused_after_recovery(setup, interr
 
 def test_physical_speed_button_on_release_wins(setup):
   s = setup
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   s.cs.buttonEvents = [car.CarState.ButtonEvent(type='decelCruise', pressed=True),
                        car.CarState.ButtonEvent(type='decelCruise', pressed=False)]
   assert s.tick(False, 85) == 69
@@ -161,7 +161,7 @@ def test_physical_speed_button_on_release_wins(setup):
 
 def test_button_during_hold_revokes_later_release_capture(setup):
   s = setup
-  s.tick(True, 100, 45)
+  s.tick(True, 100, 120)
   s.cs.buttonEvents = [car.CarState.ButtonEvent(type='accelCruise', pressed=True),
                        car.CarState.ButtonEvent(type='accelCruise', pressed=False)]
   s.tick(True, 100)
@@ -179,7 +179,7 @@ def test_model_speed_limit_remains_after_release_capture(setup):
   s.sm['carrotMan'] = SimpleNamespace(nRoadLimitSpeed=100, desiredSpeed=250, carrotCmdIndex=0, carrotCmd='', carrotArg='')
   s.sm.alive['carrotMan'] = s.sm.seen['carrotMan'] = s.sm.valid['carrotMan'] = True
   s.sm.recv_time['carrotMan'] = time.monotonic()
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   assert s.tick(False, 85) == pytest.approx(60)
   assert len(s.logs) == 1
   assert s.tick(False, 85, 20) == pytest.approx(60)
@@ -192,14 +192,14 @@ def test_pcm_speed_mode_retains_vehicle_owned_setting(setup):
   if not s.helper.CP.pcmCruise:
     pytest.skip('PCM ownership applies to stock-cruise speed mode')
   s.params.put_int('SpeedFromPCM', 1)
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   assert s.tick(False, 85) == pytest.approx(70)
   assert not s.logs
 
 
 def test_bluetooth_speed_button_on_release_wins(setup):
   s = setup
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   s.helper.bluetooth_commands.read = lambda **kw: 'decelCruise'
   assert s.tick(False, 85) == 69
   assert not s.logs
@@ -207,7 +207,7 @@ def test_bluetooth_speed_button_on_release_wins(setup):
 
 def test_carrot_speed_command_on_release_wins(setup):
   s = setup
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   s.sm['carrotMan'] = SimpleNamespace(nRoadLimitSpeed=100, desiredSpeed=250, carrotCmdIndex=1,
                                      carrotCmd='SPEED', carrotArg='60')
   s.sm.alive['carrotMan'] = s.sm.seen['carrotMan'] = s.sm.valid['carrotMan'] = True
@@ -218,7 +218,7 @@ def test_carrot_speed_command_on_release_wins(setup):
 
 def test_close_lead_cancel_is_not_overridden_by_release_speed(setup):
   s = setup
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   s.helper.d_rel = 5
   assert s.tick(False, 85) == 70
   assert s.helper._activate_cruise < 0
@@ -228,7 +228,7 @@ def test_close_lead_cancel_is_not_overridden_by_release_speed(setup):
 @pytest.mark.parametrize(('speed', 'expected'), [(85.3, 85), (85.7, 86), (200, 70)])
 def test_release_rounding_and_existing_speed_bounds(setup, speed, expected):
   s = setup
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   assert s.tick(False, speed) == expected
 
 
@@ -236,7 +236,7 @@ def test_stock_cruise_off_during_pedal_revokes_porter_capture(setup):
   s = setup
   if not s.helper.CP.pcmCruise:
     pytest.skip('Direct longitudinal cruise does not require stock engagement')
-  s.tick(True, 100, 45)
+  s.tick(True, 100, 120)
   s.cs.cruiseState.enabled = False
   s.tick(True, 100, 5)
   s.cs.cruiseState.enabled = True
@@ -258,25 +258,25 @@ def test_production_cruise_update_replaces_35_only_after_porter_stock_response(s
   s.cs.cruiseState.enabled = False
   clock = [0.0]
   monkeypatch.setattr('openpilot.selfdrive.car.cruise.time.monotonic', lambda: clock[0])
-  for i in range(65):
+  for i in range(120):
     clock[0] = i * 0.01
     s.tick(True, 50.37)
-  clock[0] = 0.65
+  clock[0] = 1.20
   assert s.tick(False, 50.37) == 35
-  clock[0] = 0.69
+  clock[0] = 1.24
   s.cs.cruiseState.enabled = True
   s.cs.cruiseState.speed = 50 * CV.KPH_TO_MS
   s.cc.enabled = True
   expected = 50 if s.helper.CP.pcmCruise else 35
   assert s.tick(False, 50.37) == pytest.approx(expected)
-  clock[0] = 0.71
+  clock[0] = 1.26
   s.cs.cruiseState.speed = 49 * CV.KPH_TO_MS
   assert s.tick(False, 50) == pytest.approx(expected)
 
 
 def test_pedal_deceleration_only_does_not_revoke_active_porter_release(setup):
   s = setup
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   s.cs.aEgo = -.6
   s.tick(True, 90, 20)
   s.tick(False, 85)
@@ -301,7 +301,7 @@ def test_recorded_porter_release_is_not_overwritten_by_automatic_road_speed_up(s
   s.sm.recv_time['carrotMan'] = time.monotonic()
   s.sm['radarState'] = SimpleNamespace(leadOne=SimpleNamespace(status=True, dRel=40., vRel=2., vLeadK=70 / 3.6))
   s.sm.alive['radarState'] = True
-  assert s.tick(True, 65, 60) == 75
+  assert s.tick(True, 65, 120) == 75
   s.cs.aEgo = -.6
   s.tick(True, 64, 20)
   assert s.tick(False, 63) == 63
@@ -323,7 +323,7 @@ def test_short_tap_after_porter_capture_keeps_existing_preset_action(setup):
   s = setup
   if not s.helper.CP.pcmCruise:
     pytest.skip('Porter selection ceiling only')
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   assert s.tick(False, 85) == 85
   s.cs.cruiseState.speed = 85 / 3.6  # Vehicle has accepted the preceding capture.
   s.tick(True, 85, 15)
@@ -335,7 +335,7 @@ def test_gap_button_keeps_a_completed_porter_driver_speed_selection(setup):
   s = setup
   if not s.helper.CP.pcmCruise:
     pytest.skip('Porter selection ceiling only')
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   assert s.tick(False, 85) == 85
   s.cs.buttonEvents = [car.CarState.ButtonEvent(type='gapAdjustCruise', pressed=True),
                        car.CarState.ButtonEvent(type='gapAdjustCruise', pressed=False)]
@@ -348,7 +348,7 @@ def test_completed_porter_speed_ceiling_does_not_survive_cruise_interruption(set
   s = setup
   if not s.helper.CP.pcmCruise:
     pytest.skip('Porter selection ceiling only')
-  s.tick(True, 100, 60)
+  s.tick(True, 100, 120)
   assert s.tick(False, 85) == 85
   if interruption == 'brake':
     s.cs.brakePressed = True
@@ -360,3 +360,14 @@ def test_completed_porter_speed_ceiling_does_not_survive_cruise_interruption(set
     s.params.put_int('AutoGasSyncSpeed', 0)
   s.tick(False, 85, 20)
   assert s.helper._gas_sync_selected_kph is None
+
+
+@pytest.mark.parametrize('frames', [20, 39, 40, 41, 60, 99, 100, 120])
+def test_porter_long_release_boundary_preserves_ioniq_shorter_policy(setup, frames):
+  s = setup
+  s.tick(True, 85, frames)
+  s.tick(False, 85)
+  expected = frames >= 100 if s.helper.CP.pcmCruise else frames > 40
+  assert bool(s.logs) == expected
+  if s.helper.CP.pcmCruise and not expected:
+    assert s.helper._gas_sync_selected_kph is None

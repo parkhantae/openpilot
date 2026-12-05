@@ -287,3 +287,19 @@ camera lead with a fresh rising plan and projected clearance including button
 delivery. Pending confirmation cannot authorize RES+; close/rapid approaches,
 lower planner/navigation limits and low-target cancellation remain immediate.
 This is a staged fork-specific patch, not a live upstream Wiki update.
+
+## Porter long-pedal SET intent
+
+`porter-long-pedal.patch` supplies complete KO/EN/ZH MANUAL regions for
+`AutoGasTokSpeed`, `PorterAutoSetMain` and `AutoGasSyncSpeed`. Apply it directly
+to fresh pages generated from this branch with `git apply --check --unidiff-zero`
+and `git apply --unidiff-zero`, then regenerate and validate. For these three
+pages it replaces older staged pedal explanations; do not stack those older
+patches on top. Other settings' staged patches are independent.
+
+The host requires one second of fresh pedal input for standby SET, active-cruise
+current-speed SET and confirmed-speed synchronization. The existing sub-0.4s
+tap recognition, other vehicles' timing, release deadlines, SET pulse budgets
+and Panda rules remain. Production constructors explicitly choose this duration;
+legacy standalone protocol fixtures retain their old default minimum.
+This fork-specific patch is staged, not published to the upstream live Wiki.

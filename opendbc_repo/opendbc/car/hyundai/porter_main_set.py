@@ -21,7 +21,13 @@ def porter_can_clock_nanos(replay_now_nanos):
 
 
 class PorterMainSet:
-  def __init__(self, initial_main=False, allow_startup_gas=False, two_press=False, single_press=False, long_press=False):
+  def __init__(self, initial_main=False, allow_startup_gas=False, two_press=False, single_press=False, long_press=False,
+               minimum_pedal_hold_s=.1):
+    # Keep legacy protocol fixtures compatible; the live Porter controller
+    # explicitly selects the shared one-second pedal intent policy.
+    if not math.isfinite(minimum_pedal_hold_s) or minimum_pedal_hold_s < .1:
+      raise ValueError('Invalid pedal hold duration')
+    self.minimum_pedal_hold_s = minimum_pedal_hold_s
     self.main = bool(initial_main)
     self.main_known = False
     self.previous_main = False
@@ -80,7 +86,8 @@ class PorterMainSet:
              gas_pressed=False, pedal_only=False, release_eligible=True, sample_age_s=None, tx_now_s=None):
     # The versioned short-pulse policy always needs a fresh pedal cue, including
     # while lateral control is active. Legacy profiles/tests retain their path.
-    pedal_only = pedal_only or self.two_press
+    held_pedal_required = self.two_press or self.minimum_pedal_hold_s >= 1.
+    pedal_only = pedal_only or held_pedal_required
     if key is not None and key != self.sample_key:
       self.sample_key = key
       self.sample_seen = now
@@ -194,7 +201,7 @@ class PorterMainSet:
       if gas_pressed and not self.raw_previous_gas and self.startup_released:
         self.startup_gas_since = now
       elif not gas_pressed and self.raw_previous_gas:
-        if (self.startup_gas_since is not None and now - self.startup_gas_since >= .1 - 1e-9 and
+        if (self.startup_gas_since is not None and now - self.startup_gas_since >= self.minimum_pedal_hold_s - 1e-9 and
             now - self.startup_valid_since >= .5 - 1e-9 and request):
           # A fresh driver pedal cycle grants one bounded trial, NOT knowledge
           # of OEM MAIN state. Only actual stock ON may synchronize that state.
@@ -219,7 +226,7 @@ class PorterMainSet:
         if not self.raw_previous_gas:
           self.rearm_gas_since = now
       elif not gas_pressed and self.raw_previous_gas:
-        if self.rearm_gas_since is not None and now - self.rearm_gas_since >= .1 - 1e-9 and release_eligible:
+        if self.rearm_gas_since is not None and now - self.rearm_gas_since >= self.minimum_pedal_hold_s - 1e-9 and release_eligible:
           self.rearm_release_since = now
         self.rearm_gas_since = None
       if self.rearm_release_since is not None:
@@ -236,15 +243,17 @@ class PorterMainSet:
     eligible = (self.armed or self.startup_grant) and configured and clock_ok and not blocked and not main_pressed and not manual_button
     pair_continuing = self.two_press and not self.single_press and (self.pressing or self.pair_remaining > 0)
     qualified_pair_release = False
-    if self.two_press:
+    if held_pedal_required:
       if not eligible or stock_enabled:
         self.pair_gas_since = None
       elif gas_pressed:
         if not self.previous_gas:
           self.pair_gas_since = now
       elif self.previous_gas:
-        qualified_pair_release = (release_eligible and self.pair_gas_since is not None and
-                                  now - self.pair_gas_since >= .1 - 1e-9)
+        qualified_pair_release = (release_eligible and
+                                  ((self.pair_gas_since is not None and
+                                    now - self.pair_gas_since >= self.minimum_pedal_hold_s - 1e-9) or
+                                   (not self.two_press and self.startup_grant and self.startup_grant_since == now)))
         self.pair_gas_since = None
     if self.two_press and (not eligible or gas_pressed or not request or
                            not release_eligible or key is None or
@@ -256,7 +265,7 @@ class PorterMainSet:
       self.pair_remaining = 0
       self.pair_deadline = None
     if eligible and not stock_enabled and self.previous_gas and not gas_pressed:
-      self.gas_release_since = now if not self.two_press or qualified_pair_release else None
+      self.gas_release_since = now if not held_pedal_required or qualified_pair_release else None
       self.settling_release_deadline = None
       if (self.long_press and self.main_known and self.gas_release_since is not None and request and
           self.main_since is not None and now < self.main_since + .5 and now >= self.next_request - 1e-9):
