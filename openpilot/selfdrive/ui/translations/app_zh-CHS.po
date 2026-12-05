@@ -1559,3 +1559,23 @@ msgstr "无法启动更新，请再次点击检查。"
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "Updates are disabled."
 msgstr "更新已被禁用。"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Vehicle (reboot pending)"
+msgstr "车型（等待重启）"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Applied vehicle: {vehicle}."
+msgstr "已应用车型：{vehicle}。"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Queued vehicle: {vehicle}. Reboot the comma to apply; current settings are unchanged."
+msgstr "待应用车型：{vehicle}。重启 comma 后应用，当前设置保持不变。"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "After reboot: CAMERA SCC {camera}, radar tracks {radar}, HDA2 {hda}, steering ratio {ratio}."
+msgstr "重启后：CAMERA SCC {camera}，雷达轨迹 {radar}，HDA2 {hda}，转向比 {ratio}。"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Other / not selected"
+msgstr "其他 / 未选择"

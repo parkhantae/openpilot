@@ -22,24 +22,40 @@ def _boot_id():
 
 
 def selected_vehicle_index(params):
+  pending = queued_vehicle_index(params)
+  return pending if pending >= 0 else applied_vehicle_index(params)
+
+
+def queued_vehicle_index(params):
   pending = params.get(PENDING)
-  if isinstance(pending, dict) and pending.get('version') == 2 and pending.get('vehicle') in VEHICLES:
+  if (isinstance(pending, dict) and type(pending.get('version')) is int and pending['version'] == 2
+      and pending.get('vehicle') in VEHICLES and isinstance(pending.get('boot'), str) and pending['boot']):
     return VEHICLES.index(pending['vehicle'])
+  return -1
+
+
+def applied_vehicle_index(params):
   selected = params.get('CarSelected3')
   return next((i for i, car in enumerate(VEHICLES) if selected == CAR_LABELS[car]), -1)
 
 
-def vehicle_selection_parked(sm, now):
+def vehicle_selection_parked(sm, now, *, received_park=False):
   """Require fresh, valid Park and stopped CAN feedback for ignition-on selection."""
-  if not sm.seen['carState'] or not sm.valid['carState']:
-    return False
+  if not sm.seen['carState']:
+    return received_park
   age = now - sm.recv_time['carState']
   if not math.isfinite(age) or not 0 <= age <= 0.25:
-    return False
+    return received_park
   cs = sm['carState']
+  # The separate CRC/counter-checked EV receiver can confirm Park even when
+  # the old selected vehicle cannot decode the new vehicle's carState.
+  if received_park and (not sm.valid['carState'] or not cs.canValid or cs.canTimeout):
+    return True
   speeds = (cs.vEgo, cs.vEgoRaw, cs.wheelSpeeds.fl, cs.wheelSpeeds.fr, cs.wheelSpeeds.rl, cs.wheelSpeeds.rr)
+  if not all(math.isfinite(speed) and abs(speed) <= 0.1 for speed in speeds):
+    return False
   return bool(
-    cs.canValid and not cs.canTimeout and cs.gearShifter == 'park' and cs.standstill and all(math.isfinite(speed) and abs(speed) <= 0.1 for speed in speeds)
+    sm.valid['carState'] and cs.canValid and not cs.canTimeout and cs.gearShifter == 'park' and cs.standstill
   )
 
 

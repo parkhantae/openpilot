@@ -1,6 +1,6 @@
 --- a/KO-CustomSteerRatiox0.1(0).md
 +++ b/KO-CustomSteerRatiox0.1(0).md
-@@ -30,0 +31,11 @@
+@@ -30,0 +31,13 @@
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### 동작
 +
@@ -11,10 +11,12 @@
 +### 사용
 +
 +시동 OFF 또는 유효한 신호로 확인된 P단 정차 상태에서 선택합니다. 시동 ON에서 선택하면 예약만 저장하고 콤마를 재부팅할 때 차종과 설정을 적용하며, 그 전에는 현재 설정을 유지합니다. 해당 브랜치를 직접 선택하고 주행 전에 재시작합니다. 이후 수동 조향비 변경은 다음 차량 선택 적용 전까지 유지됩니다.
++
++아이오닉 브랜치는 기존 차종 설정으로 차량 상태를 읽지 못할 때 토글 화면에서 아이오닉 EV의 정상 P단·바퀴속도 수신을 0.5초 이상 확인해 선택 예약을 허용합니다. 예약 중에는 재부팅 대기 제목과 적용·예약 차량 및 재부팅 후 설정값을 표시하며 현재 조향비는 재부팅 전까지 유지합니다.
 +<!-- CARROT:SECTION:END USAGE -->
 --- a/EN-CustomSteerRatiox0.1(0).md
 +++ b/EN-CustomSteerRatiox0.1(0).md
-@@ -30,0 +31,11 @@
+@@ -30,0 +31,13 @@
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### Behavior
 +
@@ -25,10 +27,12 @@
 +### Usage
 +
 +Select with ignition off or valid feedback confirming stopped in Park. Ignition-on choices queue the vehicle and settings for an OS reboot, leaving current settings unchanged until then. Choose the matching branch manually and restart before driving. Later manual ratio changes remain until the next selection is applied.
++
++On the Ioniq branch, when the old vehicle parser is unavailable, Toggles can confirm Park and standstill from valid Ioniq EV gear and wheel-speed reception for 0.5 seconds before queuing a choice. A reboot-pending title and applied/queued vehicles with post-reboot values distinguish the request from the current steering ratio, which stays unchanged until reboot.
 +<!-- CARROT:SECTION:END USAGE -->
 --- a/ZH-自定义转向比x0.1(0).md
 +++ b/ZH-自定义转向比x0.1(0).md
-@@ -30,0 +31,11 @@
+@@ -30,0 +31,13 @@
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### 行为
 +
@@ -39,4 +43,6 @@
 +### 使用
 +
 +请在熄火或有效信号确认 P 挡停车时选择。点火开启时只保存待应用的车型，在设备重启时应用车型及设置，此前保留当前设置。请手动选择对应分支，并在驾驶前重启。之后手动修改的转向比会保留到下次车型选择生效。
++
++在 Ioniq 分支中，原车型解析器无法提供有效状态时，开关页面可通过连续 0.5 秒有效的 Ioniq EV 挡位及轮速接收确认 P 挡停车，然后保存待应用车型。等待重启的标题及已应用、待应用车型和重启后数值用于区分请求；重启前仍保持当前转向比。
 +<!-- CARROT:SECTION:END USAGE -->

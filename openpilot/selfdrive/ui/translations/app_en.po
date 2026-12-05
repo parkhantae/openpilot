@@ -1546,3 +1546,23 @@ msgstr "Updater did not start. Try CHECK again."
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "Updates are disabled."
 msgstr "Updates are disabled."
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Vehicle (reboot pending)"
+msgstr "Vehicle (reboot pending)"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Applied vehicle: {vehicle}."
+msgstr "Applied vehicle: {vehicle}."
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Queued vehicle: {vehicle}. Reboot the comma to apply; current settings are unchanged."
+msgstr "Queued vehicle: {vehicle}. Reboot the comma to apply; current settings are unchanged."
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "After reboot: CAMERA SCC {camera}, radar tracks {radar}, HDA2 {hda}, steering ratio {ratio}."
+msgstr "After reboot: CAMERA SCC {camera}, radar tracks {radar}, HDA2 {hda}, steering ratio {ratio}."
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Other / not selected"
+msgstr "Other / not selected"

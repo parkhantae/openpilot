@@ -154,6 +154,7 @@ jobs:
         run: >-
           python -m pytest --noconftest -o addopts='' -q
           openpilot/common/tests/test_vehicle_selection.py
+          openpilot/common/tests/test_vehicle_selection_parking.py
           openpilot/selfdrive/ui/tests/test_vehicle_selection.py
           openpilot/system/manager/test/test_manual_vehicle_startup.py
           opendbc_repo/opendbc/car/tests/test_car_helpers.py

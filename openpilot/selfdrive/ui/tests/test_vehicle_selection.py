@@ -9,12 +9,16 @@ from openpilot.common.params import Params
 from openpilot.common.vehicle_selection import (
   select_manual_vehicle,
   selected_vehicle_index,
+  queued_vehicle_index,
+  applied_vehicle_index,
   vehicle_selection_parked,
   finish_pending_selection,
   PENDING,
   CAR_LABELS,
   IONIQ5,
   PORTER,
+  PRESETS,
+  VEHICLES,
 )
 
 SOURCE = Path(__file__).resolve().parents[1] / 'layouts/settings/toggles.py'
@@ -30,8 +34,11 @@ def menu(tmp_path, monkeypatch):
   params.put_int('CustomSR', 202)
   tree = ast.parse(SOURCE.read_text())
   cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'TogglesLayout')
-  methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ('_set_manual_vehicle', '_refresh_vehicle_selection')]
-  obj = NS(_params=params)
+  methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in (
+    '_set_manual_vehicle', '_refresh_vehicle_selection', '_manual_vehicle_title', '_manual_vehicle_description', '_vehicle_selection_parked',
+  )]
+  obj = NS(_params=params, _selection_panel_visible=True, _last_vehicle_pending=-1,
+           _parking_reader=NS(parked=lambda now: False, close=lambda: None))
 
   class Messages(dict):
     seen = {'carState': False}
@@ -44,6 +51,10 @@ def menu(tmp_path, monkeypatch):
     'ui_state': ui,
     'select_manual_vehicle': select_manual_vehicle,
     'selected_vehicle_index': selected_vehicle_index,
+    'queued_vehicle_index': queued_vehicle_index,
+    'applied_vehicle_index': applied_vehicle_index,
+    'PRESETS': PRESETS,
+    'VEHICLES': VEHICLES,
     'vehicle_selection_parked': vehicle_selection_parked,
     'time': NS(monotonic=lambda: 1000.0),
     'tr': lambda value: value,
@@ -57,8 +68,9 @@ def menu(tmp_path, monkeypatch):
   def factory(*args, **kw):
     action = NS(selected_button=kw['selected_index'], enabled=True)
     action.set_enabled = lambda value: setattr(action, 'enabled', value)
-    item = NS(action_item=action, callback=kw['callback'], buttons=kw['buttons'])
+    item = NS(action_item=action, callback=kw['callback'], buttons=kw['buttons'], title=args[0], description=args[1], description_visible=False)
     item.set_description = lambda value: setattr(item, 'description', value)
+    item._set_description_visible = lambda value: setattr(item, 'description_visible', value)
     return item
 
   node = next(n for n in ast.walk(cls) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == 'self._vehicle_selection')
@@ -98,6 +110,13 @@ def test_manual_vehicle_translations_load_in_the_production_parser(locale):
   assert translated['Porter II EV']
   assert translated['Ioniq 5 HDA2']
   assert translated['Vehicle selection could not finish. Restart before driving.']
+  for message in (
+    'Vehicle (reboot pending)', 'Applied vehicle: {vehicle}.',
+    'Queued vehicle: {vehicle}. Reboot the comma to apply; current settings are unchanged.',
+    'After reboot: CAMERA SCC {camera}, radar tracks {radar}, HDA2 {hda}, steering ratio {ratio}.',
+    'Other / not selected',
+  ):
+    assert translated[message]
   tree = ast.parse(SOURCE.read_text())
   description = next(
     value
@@ -211,3 +230,82 @@ def test_click_rechecks_park_even_when_button_was_enabled(menu, change):
   obj._vehicle_selection.callback(1)
   assert not params.get(PENDING)
   assert not obj._vehicle_selection.action_item.enabled
+
+
+def test_pending_and_applied_are_distinct_and_show_future_values(menu, monkeypatch):
+  from openpilot.common import vehicle_selection
+  from opendbc.car.structs import CarState
+
+  obj, params, ui, _ = menu
+  obj._vehicle_selection.callback(0)
+  ui.started = True
+  params.put_bool('IsOnroad', True)
+  params.put_bool('IsOffroad', False)
+  ui.sm['carState'] = CarState.new_message(canValid=True, standstill=True, gearShifter='park')
+  ui.sm.seen['carState'] = ui.sm.valid['carState'] = True
+  obj._vehicle_selection.callback(1)
+  assert obj._vehicle_selection.title() == 'Vehicle (reboot pending)'
+  description = obj._vehicle_selection.description()
+  assert 'Applied vehicle: Porter II EV.' in description
+  assert 'Queued vehicle: Ioniq 5 HDA2.' in description
+  assert 'CAMERA SCC 2, radar tracks 3, HDA2 1, steering ratio 14.0' in description
+  assert obj._vehicle_selection.description_visible
+  assert params.get_int('CustomSR') == 202
+  monkeypatch.setattr(vehicle_selection, '_boot_id', lambda: 'boot-b')
+  finish_pending_selection(params, startup=True)
+  obj._refresh_vehicle_selection()
+  assert obj._vehicle_selection.title() == 'Vehicle (restart)'
+  assert 'Applied vehicle: Ioniq 5 HDA2.' in obj._vehicle_selection.description()
+  assert 'Queued vehicle:' not in obj._vehicle_selection.description()
+  assert params.get_int('CustomSR') == 140
+
+
+def test_independent_park_queues_ioniq_with_old_porter_parser_invalid(menu):
+  from opendbc.car.structs import CarState
+  from opendbc.can.packer import CANPacker
+  from openpilot.common.tests.test_vehicle_selection_parking import feed
+  from openpilot.common.vehicle_selection_parking import PassiveParkMonitor
+
+  obj, params, ui, _ = menu
+  obj._vehicle_selection.callback(0)
+  ui.started = True
+  params.put_bool('IsOnroad', True)
+  params.put_bool('IsOffroad', False)
+  ui.sm['carState'] = CarState.new_message(canValid=False, gearShifter='unknown', vEgo=5)
+  ui.sm.seen['carState'] = True
+  monitor = PassiveParkMonitor()
+  now = feed(monitor, CANPacker('hyundai_canfd_generated'), start=999_410_000_000)
+  assert now == 1_000_000_000_000
+  obj._parking_reader.parked = lambda t: monitor.parked(int(t * 1e9))
+  obj._refresh_vehicle_selection()
+  assert obj._vehicle_selection.action_item.enabled
+  obj._vehicle_selection.callback(1)
+  assert queued_vehicle_index(params) == 1
+  assert applied_vehicle_index(params) == 0
+  assert params.get_int('HyundaiCameraSCC') == 0
+
+
+@pytest.mark.parametrize('change', ['drive', 'moving', 'lost-proof', 'hidden'])
+def test_independent_park_cannot_override_valid_drive_motion_or_lost_proof(menu, change):
+  from opendbc.car.structs import CarState
+
+  obj, params, ui, _ = menu
+  obj._vehicle_selection.callback(0)
+  ui.started = True
+  params.put_bool('IsOnroad', True)
+  params.put_bool('IsOffroad', False)
+  ui.sm['carState'] = CarState.new_message(canValid=True, standstill=True, gearShifter='park')
+  ui.sm.seen['carState'] = ui.sm.valid['carState'] = True
+  obj._parking_reader.parked = lambda now: True
+  if change == 'drive':
+    ui.sm['carState'].gearShifter = 'drive'
+  elif change == 'moving':
+    ui.sm['carState'].vEgo = 0.2
+  else:
+    ui.sm['carState'].canValid = False
+    if change == 'lost-proof':
+      obj._parking_reader.parked = lambda now: False
+    else:
+      obj._selection_panel_visible = False
+  obj._vehicle_selection.callback(1)
+  assert not params.get(PENDING)

@@ -1599,3 +1599,23 @@ msgstr "업데이트를 시작하지 못했습니다. 확인을 다시 누르세
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "Updates are disabled."
 msgstr "업데이트가 비활성화되어 있습니다."
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Vehicle (reboot pending)"
+msgstr "차량 (재부팅 대기)"
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Applied vehicle: {vehicle}."
+msgstr "적용 차량: {vehicle}."
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Queued vehicle: {vehicle}. Reboot the comma to apply; current settings are unchanged."
+msgstr "예약 차량: {vehicle}. 콤마를 재부팅해야 적용됩니다. 현재 설정은 유지 중입니다."
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "After reboot: CAMERA SCC {camera}, radar tracks {radar}, HDA2 {hda}, steering ratio {ratio}."
+msgstr "재부팅 후: CAMERA SCC {camera}, 레이더트랙 {radar}, HDA2 {hda}, 조향비 {ratio}."
+
+#: openpilot/selfdrive/ui/layouts/settings/toggles.py
+msgid "Other / not selected"
+msgstr "다른 차량 / 미선택"

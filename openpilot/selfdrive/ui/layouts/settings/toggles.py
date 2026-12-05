@@ -2,7 +2,11 @@ import time
 
 from openpilot.cereal import log
 from openpilot.common.params import Params, UnknownKeyName
-from openpilot.common.vehicle_selection import selected_vehicle_index, select_manual_vehicle, vehicle_selection_parked
+from openpilot.common.vehicle_selection import (
+  selected_vehicle_index, queued_vehicle_index, applied_vehicle_index,
+  select_manual_vehicle, vehicle_selection_parked, PRESETS, VEHICLES,
+)
+from openpilot.common.vehicle_selection_parking import ParkingReader
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.list_view import multiple_button_item, toggle_item
@@ -119,9 +123,12 @@ class TogglesLayout(Widget):
       icon="speed_limit.png"
     )
 
+    self._parking_reader = ParkingReader()
+    self._selection_panel_visible = False
+    self._last_vehicle_pending = -1
     self._vehicle_selection = multiple_button_item(
-      lambda: tr("Vehicle (restart)"),
-      lambda: tr(DESCRIPTIONS["ManualVehicle"]),
+      self._manual_vehicle_title,
+      self._manual_vehicle_description,
       buttons=[lambda: tr("Porter II EV"), lambda: tr("Ioniq 5 HDA2")],
       selected_index=selected_vehicle_index(self._params), button_width=300,
       callback=self._set_manual_vehicle, icon="chffr_wheel.png",
@@ -165,7 +172,7 @@ class TogglesLayout(Widget):
     ui_state.add_engaged_transition_callback(self._update_toggles)
 
   def _update_state(self):
-    if ui_state.sm.updated["deviceState"] or ui_state.sm.updated["carState"]:
+    if self._selection_panel_visible:
       self._refresh_vehicle_selection()
     if ui_state.sm.updated["selfdriveState"]:
       personality = PERSONALITY_TO_INT[ui_state.sm["selfdriveState"].personality]
@@ -175,8 +182,15 @@ class TogglesLayout(Widget):
 
   def show_event(self):
     super().show_event()
+    self._selection_panel_visible = True
+    self._last_vehicle_pending = -1
     self._scroller.show_event()
     self._update_toggles()
+
+  def hide_event(self):
+    self._selection_panel_visible = False
+    self._parking_reader.close()
+    super().hide_event()
 
   def _update_toggles(self):
     ui_state.update_params()
@@ -271,20 +285,46 @@ class TogglesLayout(Widget):
   def _set_longitudinal_personality(self, button_index: int):
     self._params.put("LongitudinalPersonality", button_index)
 
+  def _manual_vehicle_title(self):
+    return tr("Vehicle (reboot pending)") if queued_vehicle_index(self._params) >= 0 else tr("Vehicle (restart)")
+
+  def _manual_vehicle_description(self):
+    names = (tr("Porter II EV"), tr("Ioniq 5 HDA2"))
+    applied = applied_vehicle_index(self._params)
+    pending = queued_vehicle_index(self._params)
+    status = tr("Applied vehicle: {vehicle}.").format(vehicle=names[applied] if applied >= 0 else tr("Other / not selected"))
+    if pending >= 0:
+      status += " " + tr("Queued vehicle: {vehicle}. Reboot the comma to apply; current settings are unchanged.").format(vehicle=names[pending])
+      preset = PRESETS[VEHICLES[pending]]
+      status += " " + tr("After reboot: CAMERA SCC {camera}, radar tracks {radar}, HDA2 {hda}, steering ratio {ratio}.").format(
+        camera=preset['HyundaiCameraSCC'], radar=preset['EnableRadarTracks'], hda=preset['CanfdHDA2'], ratio=preset['CustomSR'] / 10,
+      )
+    return status + " " + tr(DESCRIPTIONS["ManualVehicle"])
+
+  def _vehicle_selection_parked(self, now):
+    received_park = self._selection_panel_visible and self._parking_reader.parked(now)
+    return vehicle_selection_parked(ui_state.sm, now, received_park=received_park)
+
   def _refresh_vehicle_selection(self):
     self._vehicle_selection.action_item.selected_button = selected_vehicle_index(self._params)
     offroad = not ui_state.started and not self._params.get_bool("IsOnroad") and self._params.get_bool("IsOffroad")
-    self._vehicle_selection.action_item.set_enabled(offroad or vehicle_selection_parked(ui_state.sm, time.monotonic()))
+    if offroad:
+      self._parking_reader.close()
+    self._vehicle_selection.action_item.set_enabled(offroad or self._vehicle_selection_parked(time.monotonic()))
+    pending = queued_vehicle_index(self._params)
+    if pending != self._last_vehicle_pending:
+      self._vehicle_selection._set_description_visible(pending >= 0)
+      self._last_vehicle_pending = pending
 
   def _set_manual_vehicle(self, button_index: int):
     offroad = not ui_state.started and not self._params.get_bool("IsOnroad") and self._params.get_bool("IsOffroad")
-    parked = not offroad and vehicle_selection_parked(ui_state.sm, time.monotonic())
+    parked = not offroad and self._vehicle_selection_parked(time.monotonic())
     if not offroad and not parked:
       self._refresh_vehicle_selection()
       return
     try:
       select_manual_vehicle(self._params, button_index, parked=parked)
-      self._vehicle_selection.set_description(lambda: tr(DESCRIPTIONS["ManualVehicle"]))
+      self._vehicle_selection.set_description(self._manual_vehicle_description)
     except Exception:
       cloudlog.exception("Manual vehicle selection failed")
       self._vehicle_selection.set_description(tr("Vehicle selection could not finish. Restart before driving."))
