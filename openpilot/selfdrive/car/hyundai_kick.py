@@ -40,6 +40,7 @@ class KickOutput:
     self.request_started = self.tap_until = 0.
     self.tapping = False
     self.ready = False
+    self.next_gate_diagnostic = 0.
 
   def observe_driver(self, frames, cs, now):
     if not self.configured:
@@ -108,7 +109,25 @@ class KickOutput:
       self.contract_admitted = stock_ready
     driver_active = self.driver_direction not in (None, 0) or 0 <= now - self.driver_pressed_at < .2
     driver_valid = self.driver_direction is not None and 0 <= now - self.driver_stamp < .35
-    return enabled and self.owner.held and self.contract_admitted and driver_valid and not driver_active
+    ready = enabled and self.owner.held and self.contract_admitted and driver_valid and not driver_active
+    # Bounded, observational diagnostics only. Do not relax admission or retry
+    # consumed requests when any of the checks fails.
+    if self.event is not None and self.configured and now >= self.next_gate_diagnostic:
+      self.next_gate_diagnostic = now + 2.
+      try:
+        self.event('canfdIndicatorGate', now=now, ready=bool(ready), enabled=bool(enabled),
+                   inputs_valid=bool(valid), owner_held=bool(self.owner.held),
+                   stock_ready=bool(stock_ready), contract_admitted=bool(self.contract_admitted),
+                   driver_valid=bool(driver_valid), driver_active=bool(driver_active),
+                   driver_sample_age=round(now-self.driver_stamp, 3) if self.driver_stamp >= 0. else None,
+                   worker_present=self.worker is not None,
+                   source_fresh=fresh(self.record.get('stamp'), now, .2),
+                   source_ok=self.record.get('ok') is True,
+                   request_active=self.request_id is not None)
+      except Exception:
+        # A diagnostic sink failure must not affect the existing output gate.
+        pass
+    return ready
 
   def request(self, cs, now, initialized, ready, *, clock=None):
     """Translate the existing source's fresh hold/tap into a leased SPAS direction."""
