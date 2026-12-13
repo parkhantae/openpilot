@@ -344,14 +344,14 @@ class CarController(CarControllerBase):
         # never authorizes following stock traffic, and no reply cache is set.
         restore = give_back()
         if (follow_allowed and self.aprk_nanos < session.extended <= self.aprk_quiet_at < session.refused <= now and
-            not session.restored and CS.out.standstill):
+            not session.restored and (session.tap_device is not None or CS.out.standstill)):
           self.aprk_state, self.aprk_frame, self.aprk_nanos = APRK_RESTORE, self.frame, now
         return restore
     elif self.aprk_state in (APRK_RESTORE, APRK_FOLLOW):
       if not follow_allowed or not 0 <= now - stock < APRK_QUIET_NANOS or ack > self.aprk_nanos:
         return give_back()
       if self.aprk_state == APRK_RESTORE:
-        if self.frame - self.aprk_frame >= APRK_REPLY_FRAMES or not CS.out.standstill:
+        if self.frame - self.aprk_frame >= APRK_REPLY_FRAMES or not (session.tap_device is not None or CS.out.standstill):
           return give_back()
         if not session.stock_resumed or not self.aprk_nanos < session.restored < stock:
           return ret

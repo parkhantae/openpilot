@@ -76,6 +76,17 @@ class Events:
     return result[-4:]
 
 
+def remote_active(request, settings, status, learning, cancelled, now):
+  if not request or not fresh(status.get('time'), now):
+    return False
+  mac = request.get('device')
+  device = settings.get('devices', {}).get(mac, {})
+  action = 'blinkerLeft' if request['direction'] == 'left' else 'blinkerRight'
+  return (mac in status.get('grabbed', []) and device.get('enabled') is True and
+          action in device.get('mapping', {}).values() and request['time'] > cancelled.get(mac, 0) and
+          not (learning.get('address') == mac and learning.get('until', 0) > now))
+
+
 def main(fd, ble=False, kick=False):
   if kick:
     import os
@@ -95,8 +106,10 @@ def main(fd, ble=False, kick=False):
     native_hold = native_hold_supported(cp) and not kick
     if getattr(cp, 'passive', False):
       return
+    ne_kick = False
     if kick:
-      from opendbc.car.hyundai.values import HyundaiSafetyFlags
+      from opendbc.car.hyundai.values import CAR, HyundaiSafetyFlags
+      ne_kick = fingerprint == CAR.HYUNDAI_IONIQ_5
       if (cp.brand != 'hyundai' or cp.passive or not any(
           cfg.safetyParam & HyundaiSafetyFlags.CANFD_BLINKER_KICK for cfg in cp.safetyConfigs)):
         return
@@ -105,6 +118,7 @@ def main(fd, ble=False, kick=False):
   sm = messaging.SubMaster(['carState', 'carControl', 'selfdriveState', 'pandaStates', 'modelV2', 'carrotMan', 'livePose', 'radarState',
                              'gpsLocation', 'gpsLocationExternal', 'carrotNavi'])
   events = Events(time.monotonic())
+  remote_tap = None
   trial_until = 0.
   last_trial = None
   policy, params = Policy(), Params()
@@ -146,14 +160,8 @@ def main(fd, ble=False, kick=False):
     status = read_json(RUNTIME/'status.json', {})
     settings, learning, cancelled = config(), read_json(RUNTIME/'learn.json', {}), read_json(RUNTIME/'cancelled.json', {})
     commands = events.read(read_json(RUNTIME/'blinker.json', {}), settings, status, learning, cancelled, now)
-    remote = False
-    if policy.hold and policy.hold['source'] == 'bluetooth' and fresh(status.get('time'), now):
-      mac = policy.hold.get('device')
-      device = settings.get('devices', {}).get(mac, {})
-      action = 'blinkerLeft' if policy.hold['direction'] == 'left' else 'blinkerRight'
-      remote = (mac in status.get('grabbed', []) and device.get('enabled') is True and
-                action in device.get('mapping', {}).values() and policy.hold['time'] > cancelled.get(mac, 0) and
-                not (learning.get('address') == mac and learning.get('until', 0) > now))
+    remote = bool(policy.hold and policy.hold['source'] == 'bluetooth' and
+                  remote_active(policy.hold, settings, status, learning, cancelled, now))
     cs = sm['carState']
     mode = params.get_int('AutoBlinkerControl')
     mode = mode if mode in (0, 1, 2) else 0
@@ -233,8 +241,19 @@ def main(fd, ble=False, kick=False):
       auto = voice_auto
     local_observation = (auto is not None and auto[0] == 'observation') or (auto is None and (policy.hold is None or policy.hold['source'] == 'observation'))
     policy_valid = (not auto_paused and ok and model_fresh) if local_observation else auto_valid
+    moving_tap = ne_kick and not cs.standstill and bool(commands) and params.get_int('CanfdBlinkerKickMode') == 1
     commands, hold = policy.update(now, mode, ok, commands, cs.vEgo, cs.steeringAngleDeg,
-                                  str(cs.gearShifter), remote, auto, policy_valid)
+                                  str(cs.gearShifter), remote, auto, policy_valid, tap_only=moving_tap)
+    # Only the validated HID channel has populated commands here. Keep its
+    # identity live after the 400 ms event expires, never the event itself.
+    # Boundary, voice and service-test requests cannot acquire this lease.
+    if ne_kick:
+      # Upper bound: event freshness + first-send deadline + one second of indication.
+      if moving_tap and commands:
+        remote_tap = commands[-1]
+      if (not ok or hold or not remote_tap or not fresh(remote_tap['time'], now, 3.) or
+          not remote_active(remote_tap, settings, status, learning, cancelled, now)):
+        remote_tap = None
     if voice.bind(hold):
       # Persist ownership before sending, so a process restart cannot reinterpret the lamp as a lever press.
       record_ownership({'time': now, 'direction': 1 if voice.direction == 'left' else 2, 'voice_fingerprint':fingerprint})
@@ -310,6 +329,7 @@ def main(fd, ble=False, kick=False):
     submitted = False
     try:
       sock.send(encode({'stamp': now, 'ok': bool(ok), 'events': commands, 'hold': wire_hold(hold), 'devices':devices,
+                        **({'remote_tap_id':remote_tap['id']} if remote_tap else {}),
                         'activated':activated_id is not None, 'relights':policy.relights,
                         'b1_hold':ble and not native_hold,
                         'turn_phase':automatic.reason, 'turn_position':bool(automatic.journey.active and automatic.journey.active['target'] is not None),

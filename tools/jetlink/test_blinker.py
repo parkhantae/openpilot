@@ -311,3 +311,62 @@ def test_source_uses_time_after_receiving_vehicle_messages(monkeypatch, ble, fin
   assert len(sent) == 1 and sent[0]['ok'] is True
   assert sent[0]['stamp'] == clock[0]
   assert sent[0]['b1_hold'] == ble
+
+
+@pytest.mark.parametrize('speed', [1., 6.])
+@pytest.mark.parametrize('fault', [None, 'disconnect', 'learning', 'cancel', 'mapping'])
+def test_ne_source_renews_only_remote_identity_after_tap_expiry(monkeypatch, speed, fault):
+  import os
+  import types
+  from contextlib import nullcontext
+  import blink_source as source
+  from openpilot.selfdrive.carrot.bluetooth import model
+  from opendbc.car.hyundai.values import CAR, HyundaiSafetyFlags
+
+  mac = '00:11:22:33:44:55'
+  sm = Vehicle(speed=speed)
+  sm['carState'].standstill = False
+  clock, sent = [10.], []
+  def update(_):
+    clock[0] += .1
+    sm.recv_time = dict.fromkeys(sm.services, clock[0])
+  sm.update = update
+  def read(path, default):
+    changed = len(sent) >= 6
+    if path.name == 'status.json':
+      return {'time':clock[0], 'grabbed':[] if changed and fault == 'disconnect' else [mac]}
+    if path.name == 'blinker.json':
+      return {'events':[dict(id='tap', address=mac, time=10.05, action='blinkerRight')]}
+    if changed and fault == 'learning' and path.name == 'learn.json':
+      return {'address':mac, 'until':11.}
+    if changed and fault == 'cancel' and path.name == 'cancelled.json':
+      return {mac:10.6}
+    return default
+  def config():
+    mapping = {} if len(sent) >= 6 and fault == 'mapping' else {'right':'blinkerRight'}
+    return {'devices':{mac:{'enabled':True, 'mapping':mapping}}}
+  cp = SimpleNamespace(carFingerprint=CAR.HYUNDAI_IONIQ_5.value, brand='hyundai', passive=False,
+                       safetyConfigs=[SimpleNamespace(safetyParam=HyundaiSafetyFlags.CANFD_BLINKER_KICK)])
+  params = types.ModuleType('openpilot.common.params')
+  params.Params = lambda: SimpleNamespace(get=lambda _:b'cp', get_bool=lambda _:False,
+                                         get_int=lambda key:1 if key == 'CanfdBlinkerKickMode' else 2)
+  cereal = types.ModuleType('openpilot.cereal')
+  cereal.messaging = SimpleNamespace(SubMaster=lambda _:sm)
+  cereal.car = SimpleNamespace(CarParams=SimpleNamespace(from_bytes=lambda _:nullcontext(cp)))
+  monkeypatch.setitem(sys.modules, 'openpilot.common.params', params)
+  monkeypatch.setitem(sys.modules, 'openpilot.cereal', cereal)
+  monkeypatch.setattr(os, 'sched_setaffinity', lambda *_:None, raising=False)
+  monkeypatch.setattr(os, 'nice', lambda *_:None, raising=False)
+  sock = SimpleNamespace(setblocking=lambda _:None, recv=lambda _:b'', send=lambda raw:sent.append(json.loads(raw)))
+  monkeypatch.setattr(source.socket, 'socket', lambda **kw:sock)
+  monkeypatch.setattr(source.select, 'select', lambda *a:([sock] if len(sent) >= 8 else [],[],[]))
+  monkeypatch.setattr(source.time, 'monotonic', lambda:clock[0])
+  monkeypatch.setattr(source.time, 'sleep', lambda _:None)
+  monkeypatch.setattr(model, 'read_json', read)
+  monkeypatch.setattr(model, 'config', config)
+  monkeypatch.setattr(model, 'atomic_json', lambda *_:None)
+  source.main(0, kick=True)
+  assert sent[0]['events'][0]['id'] == 'tap'
+  assert all(not v['hold'] and not v['tbt_lane_request'] for v in sent)
+  assert not sent[5]['events'] and sent[5]['remote_tap_id'] == 'tap'
+  assert sent[-1].get('remote_tap_id') == (None if fault else 'tap')

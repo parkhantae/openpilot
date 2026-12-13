@@ -14,12 +14,13 @@ SPAS = {0x165: 24, 0x16A: 32}
 
 @dataclass
 class ParkingSession:
-  """One ECAN session, scoped to a single stationary Bluetooth request."""
+  """One ECAN session scoped to one Bluetooth hold or bounded moving tap."""
   extended: int = 0
   refused: int = 0
   restored: int = 0
   invalid: bool = False
   stock_resumed: bool = False
+  tap_device: str | None = None
 
   def observe(self, stamp, data):
     # Require the exact response sequence. A late, malformed or unexpected

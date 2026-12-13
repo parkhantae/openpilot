@@ -256,13 +256,13 @@ def test_kick_requires_protocol_not_model(monkeypatch, car, camera_scc, contract
   assert controller.blinker_control == active
 
 
-def ne_request(mode=1, response=b'\x03\x7f\x28\x22'):
+def ne_request(mode=1, response=b'\x03\x7f\x28\x22', *, tap_device=None, side=3):
   from opendbc.car.hyundai.spas import ParkingSession
 
   cc = make_cc(ecu=Ecu(obeys=False), mode=mode)
-  cc.kick_parking_session = ParkingSession()
-  cc.kick_direction, cc.kick_request_id = 3, 'bt'
-  out = SimpleNamespace(gearShifter=D, leftBlinker=False, rightBlinker=False, standstill=True)
+  cc.kick_parking_session = ParkingSession(tap_device=tap_device)
+  cc.kick_direction, cc.kick_request_id = side, 'bt'
+  out = SimpleNamespace(gearShifter=D, leftBlinker=False, rightBlinker=False, standstill=tap_device is None)
   start = run(cc, 1, lambda: SimpleNamespace(out=out))
   cc.kick_parking_session.observe(2*TICK, bytes.fromhex('065003003201f4aa'))
   start += run(cc, 1, lambda: SimpleNamespace(out=out))
@@ -319,3 +319,18 @@ def test_ne_follow_stops_on_loss_of_admission(fault):
   else:
     cc.kick_parking_session = None
   assert not run(cc, 50, lambda: SimpleNamespace(out=out))
+
+
+@pytest.mark.parametrize('side', [3, 4])
+@pytest.mark.parametrize('mode,restored,stock', [(1, True, True), (0, True, True), (1, False, True), (1, True, False)])
+def test_ne_moving_tap_waits_for_confirmed_restore(mode, restored, stock, side):
+  cc, out = ne_request(mode, tap_device='00:11:22:33:44:55', side=side)
+  assert not out.standstill
+  session = cc.kick_parking_session
+  if restored:
+    session.observe((cc.frame+1)*TICK, bytes.fromhex('065001003201f4aa'))
+  session.stock_resumed = restored and stock
+  sent = run(cc, 45, lambda: SimpleNamespace(out=out))
+  assert set(spas2(cc, sent)) == ({side} if mode and restored and stock else set())
+  assert not uds(sent)
+  assert not step(cc, 10)

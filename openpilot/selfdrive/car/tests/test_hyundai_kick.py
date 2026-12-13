@@ -662,3 +662,70 @@ def test_ne_recovery_bound_to_one_stopped_remote_hold(source_output, fault):
   record.update(stamp=10.11, hold=None)
   assert not gate.request(cs, 10.11, True, True)
   assert gate.recovery_session(10.11) is None
+
+
+@pytest.mark.parametrize('fault', [None, 'device', 'unknown', 'boundary', 'non_ne', 'expired', 'disconnect',
+                                   'renewal', 'hold', 'opposite', 'lever', 'stale', 'cancel'])
+def test_ne_moving_tap_uses_only_the_original_live_remote(source_output, tmp_path, monkeypatch, fault):
+  gate, _, record, _, cs = source_output
+  monkeypatch.setattr(kick, 'RUNTIME', tmp_path)
+  gate.ioniq5_ne = fault != 'non_ne'
+  cs.standstill = False
+  mac = '00:11:22:33:44:55'
+  tap = dict(id='tap', time=10., direction='right', device=mac)
+  record.update(stamp=10., ok=True, hold=None, events=[tap], remote_tap_id='tap', devices=[mac])
+  if fault == 'device':
+    record['devices'] = None
+  if fault == 'unknown':
+    tap['device'] = 'unlisted'
+  if fault == 'boundary':
+    record.pop('remote_tap_id')
+  if fault == 'expired':
+    tap['time'] = 9.5
+  prime_contract(gate)
+  gate.request(cs, 10., True, gate.update(True, 10.))
+  if fault in ('device', 'unknown', 'boundary', 'non_ne', 'expired'):
+    assert gate.recovery_session(10.) is None
+    return
+  session = gate.recovery_session(10.)
+  assert session.tap_device == mac and not session.invalid
+  # The event itself has expired before the default-session reply.
+  from opendbc.car.hyundai.spas import frame
+  for i in range(1, 26):
+    stamp = 10. + i * .02
+    gate.owner.renewed = stamp
+    packets = [frame(addr, 9 + i, None, gate.bus) for addr in SPAS]
+    gate.observe_driver([(int(stamp * 1e9) - 100, packets), lever_frame(0, stamp - 1e-7)], cs, stamp)
+    assert gate.update(True, stamp)
+  record.update(stamp=10.5, events=[])
+  if fault == 'disconnect':
+    record['devices'] = []
+  elif fault == 'renewal':
+    record['remote_tap_id'] = 'other'
+  elif fault == 'hold':
+    record['hold'] = dict(id='lane', time=10.5, source='lane', direction='right')
+  elif fault == 'cancel':
+    record.pop('remote_tap_id')
+  elif fault == 'opposite':
+    cs.leftBlinker = True
+  elif fault == 'lever':
+    cs.blinkerLever = True
+  elif fault == 'stale':
+    record['stamp'] = 10.
+  gate.request(cs, 10.5, True, True)
+  current = gate.recovery_session(10.5)
+  if fault:
+    assert current is None or current.invalid
+    return
+  assert current is session and not current.invalid
+  model = NS(meta=NS(indicatorIsolationMask=0))
+  assert not gate.isolate(submitted(4), model, 10.5)
+  journal = kick.read_json(tmp_path / 'boundary-indicator.json', {})
+  assert journal['mask'] == 2 and 'tbt_lane_request' not in journal
+  model.meta.indicatorIsolationMask = 2
+  sent = gate.isolate(submitted(4), model, 10.55)
+  assert sent
+  gate.feedback(cs, 10.55, sent)
+  record['stamp'] = 11.56
+  assert not gate.request(cs, 11.56, True, True)
+  assert gate.recovery_session(11.56) is None

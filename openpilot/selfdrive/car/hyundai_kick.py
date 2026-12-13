@@ -6,7 +6,7 @@ from opendbc.car.hyundai.values import CAR, HyundaiSafetyFlags
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.stalk_trial import crc
 from opendbc.car.hyundai.spas import ParkingSession, StockMonitor, SPAS
-from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json, RUNTIME
+from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json, MAC, RUNTIME
 from tools.jetlink.blink_owner import Owner  # noqa: TID251 -- shared physical output lease
 from tools.jetlink.blink_protocol import Process, fresh  # noqa: TID251 -- common indicator policy worker
 
@@ -208,6 +208,10 @@ class KickOutput:
         self.tapping = not isinstance(hold, dict)
         if self.ioniq5_ne and not self.tapping and hold.get('source') == 'bluetooth' and cs.standstill:
           self.parking_session = ParkingSession()
+        elif self.ioniq5_ne and hold is None and record.get('remote_tap_id') == ident and not cs.standstill:
+          device, devices = candidate.get('device'), record.get('devices')
+          if isinstance(device, str) and MAC.fullmatch(device) and isinstance(devices, list) and device in devices:
+            self.parking_session = ParkingSession(tap_device=device)
     return self.request_side if healthy else 0
 
   def recovery_session(self, now):
@@ -217,7 +221,13 @@ class KickOutput:
     # The normal handoff tolerates a silent ECU. Following live traffic instead
     # requires both validated streams throughout, well inside Panda's 100 ms window.
     hold = self.record.get('hold')
-    if (not self.ready or not isinstance(hold, dict) or hold.get('id') != self.request_id or hold.get('source') != 'bluetooth' or
+    if session.tap_device is not None:
+      devices = self.record.get('devices')
+      live = (self.tapping and now < self.tap_until and hold is None and self.record.get('remote_tap_id') == self.request_id and
+              isinstance(devices, list) and session.tap_device in devices)
+    else:
+      live = isinstance(hold, dict) and hold.get('id') == self.request_id and hold.get('source') == 'bluetooth'
+    if (not self.ready or not live or
         not self.contract.stock_ready(now) or self.contract.stock_direction != 0 or
         any(now - s.stamp >= .05 for s in self.contract.stock.values())):
       session.invalid = True
@@ -234,7 +244,8 @@ class KickOutput:
       if self.first_sent is None:
         self.first_sent = now
       if self.tapping and self.accepted_id != self.request_id:
-        self.tap_until = now + 1.
+        bounded = self.parking_session is not None and self.parking_session.tap_device is not None
+        self.tap_until = (self.first_sent if bounded else now) + 1.
       self.accepted_id = self.request_id
       self.last_sent = now
     elif not fresh(self.last_sent, now, .2):
