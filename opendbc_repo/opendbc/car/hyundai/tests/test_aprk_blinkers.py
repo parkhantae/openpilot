@@ -35,7 +35,7 @@ class Ecu:
 
 def make_cc(ecu=None, mode=1):
   return SimpleNamespace(blinker_control=True, kick_output_ready=True, kick_direction=0,
-    kick_request_id=None, aprk_request_id=None, aprk_no_reply_at=0,
+    kick_parking_session=None, kick_request_id=None, aprk_request_id=None, aprk_no_reply_at=0,
     blinker_kick_mode=mode, aprk_state=0, aprk_frame=0, aprk_nanos=0, aprk_acked=False,
     blinker_side=0, frame=0, CAN=SimpleNamespace(ECAN=0, ACAN=1),
     packer=CANPacker('hyundai_canfd_generated'), aprk_buses=(), ecu=ecu or Ecu())
@@ -254,3 +254,68 @@ def test_kick_requires_protocol_not_model(monkeypatch, car, camera_scc, contract
   monkeypatch.setattr(carcontroller, "Params", Settings)
   control_step(controller, cs, cc)
   assert controller.blinker_control == active
+
+
+def ne_request(mode=1, response=b'\x03\x7f\x28\x22'):
+  from opendbc.car.hyundai.spas import ParkingSession
+
+  cc = make_cc(ecu=Ecu(obeys=False), mode=mode)
+  cc.kick_parking_session = ParkingSession()
+  cc.kick_direction, cc.kick_request_id = 3, 'bt'
+  out = SimpleNamespace(gearShifter=D, leftBlinker=False, rightBlinker=False, standstill=True)
+  start = run(cc, 1, lambda: SimpleNamespace(out=out))
+  cc.kick_parking_session.observe(2*TICK, bytes.fromhex('065003003201f4aa'))
+  start += run(cc, 1, lambda: SimpleNamespace(out=out))
+  cc.kick_parking_session.observe(3*TICK, response.ljust(8, b'\xaa'))
+  start += run(cc, carcontroller.APRK_REPLY_FRAMES, lambda: SimpleNamespace(out=out))
+  assert not spas2(cc, start)
+  assert uds(start) == [(EXT, 0), (EXT, 1), (QUIET, 0), (QUIET, 1), (DEFAULT, 0), (DEFAULT, 1)]
+  return cc, out
+
+
+@pytest.mark.parametrize('fault', [None, 'mode0', 'unknown', 'pending', 'wrong_service', 'no_restore', 'too_late',
+                                   'old_restore', 'partial_stock', 'moving', 'cancel', 'wrong_session'])
+def test_ne_refusal_requires_explicit_restore_and_both_streams(fault):
+  response = {'unknown': b'\x03\x7f\x28\x31', 'pending': b'\x03\x7f\x28\x78',
+              'wrong_service': b'\x03\x7f\x10\x22'}.get(fault, b'\x03\x7f\x28\x22')
+  cc, out = ne_request(int(fault != 'mode0'), response)
+  session = cc.kick_parking_session
+  if fault == 'too_late':
+    assert not run(cc, 45, lambda: SimpleNamespace(out=out))
+  if fault != 'no_restore':
+    stamp = 4*TICK if fault == 'old_restore' else (cc.frame+1)*TICK
+    session.observe(stamp, bytes.fromhex('065003003201f4aa' if fault == 'wrong_session' else '065001003201f4aa'))
+  session.stock_resumed = fault != 'partial_stock' and bool(session.restored)
+  if fault == 'cancel':
+    cc.kick_direction = 0
+    cc.kick_request_id = None
+  out.standstill = fault != 'moving'
+  sent = run(cc, 105, lambda: SimpleNamespace(out=out))
+  assert uds(sent) == [] and cc.aprk_no_reply_at == 0
+  assert set(spas2(cc, sent)) == ({3} if fault is None else set())
+
+
+@pytest.mark.parametrize('fault', ['mode', 'stock', 'lever', 'setting', 'opposite', 'session', 'lost', 'park'])
+def test_ne_follow_stops_on_loss_of_admission(fault):
+  cc, out = ne_request()
+  session = cc.kick_parking_session
+  session.observe((cc.frame+1)*TICK, bytes.fromhex('065001003201f4aa'))
+  session.stock_resumed = True
+  assert spas2(cc, run(cc, 10, lambda: SimpleNamespace(out=out)))
+  if fault == 'mode':
+    cc.blinker_kick_mode = 0
+  elif fault == 'stock':
+    session.invalid = True
+  elif fault == 'lever':
+    cc.kick_output_ready = False
+  elif fault == 'setting':
+    cc.blinker_control = False
+  elif fault == 'opposite':
+    out.rightBlinker = True
+  elif fault == 'session':
+    session.observe((cc.frame+1)*TICK, bytes.fromhex('065003003201f4aa'))
+  elif fault == 'park':
+    out.gearShifter = P
+  else:
+    cc.kick_parking_session = None
+  assert not run(cc, 50, lambda: SimpleNamespace(out=out))

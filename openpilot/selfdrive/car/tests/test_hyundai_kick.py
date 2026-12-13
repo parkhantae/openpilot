@@ -623,3 +623,42 @@ def test_gate_diagnostic_failure_does_not_change_admission(output):
     raise RuntimeError('test diagnostic failure')
   gate.event = fail
   assert not gate.update(True, 10.)
+
+
+@pytest.mark.parametrize('fault', [None, 'non_ne', 'moving', 'automatic', 'other_bus', 'stale', 'bad_crc', 'counter', 'timeout', 'handoff'])
+def test_ne_recovery_bound_to_one_stopped_remote_hold(source_output, fault):
+  from opendbc.car.hyundai.spas import frame
+  gate, _, record, _, cs = source_output
+  gate.ioniq5_ne = fault != 'non_ne'
+  prime_contract(gate)
+  cs.standstill = fault != 'moving'
+  hold_record(record, 10.)
+  if fault != 'automatic':
+    record['hold']['source'] = 'bluetooth'
+  assert gate.request(cs, 10., True, gate.update(True, 10.)) == 3
+  if fault in ('non_ne', 'moving', 'automatic'):
+    assert gate.recovery_session(10.) is None
+    return
+  bus = gate.bus + int(fault == 'other_bus')
+  for i, raw in enumerate(('065003003201f4aa', '037f2822aaaaaaaa', '065001003201f4aa'), 1):
+    stamp = 10_000_000_000 + i * 10_000_000
+    gate.observe_driver([(stamp, [(0x7B9, bytes.fromhex(raw), bus)])], cs, stamp/1e9 + (.11 if fault == 'stale' else 0))
+  session = gate.recovery_session(10.03)
+  assert not session.stock_resumed
+  for address in SPAS:
+    packet = frame(address, 12 if fault == 'counter' else 10, None, gate.bus)
+    if fault == 'bad_crc':
+      packet = (address, bytes(len(packet.dat)), gate.bus)
+    gate.observe_driver([(10_040_000_000, [packet])], cs, 10.04)
+    gate.recovery_session(10.04)
+    if address == 0x165:
+      assert not session.stock_resumed
+  if fault == 'timeout':
+    gate.recovery_session(10.10)
+  if fault == 'handoff':
+    record['hold']['source'] = 'lane'
+    gate.recovery_session(10.04)
+  assert (session.stock_resumed and not session.invalid) == (fault is None)
+  record.update(stamp=10.11, hold=None)
+  assert not gate.request(cs, 10.11, True, True)
+  assert gate.recovery_session(10.11) is None

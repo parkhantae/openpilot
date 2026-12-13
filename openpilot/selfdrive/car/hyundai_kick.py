@@ -2,10 +2,10 @@
 from collections import deque
 from openpilot.common.tbt_signal import lane_request
 
-from opendbc.car.hyundai.values import HyundaiSafetyFlags
+from opendbc.car.hyundai.values import CAR, HyundaiSafetyFlags
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.stalk_trial import crc
-from opendbc.car.hyundai.spas import StockMonitor, SPAS
+from opendbc.car.hyundai.spas import ParkingSession, StockMonitor, SPAS
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json, RUNTIME
 from tools.jetlink.blink_owner import Owner  # noqa: TID251 -- shared physical output lease
 from tools.jetlink.blink_protocol import Process, fresh  # noqa: TID251 -- common indicator policy worker
@@ -19,6 +19,8 @@ class KickOutput:
     self.event = event
     self.owner = Owner('CANFD Kick')
     self.bus = CanBus(cp).ECAN if self.configured else None
+    self.ioniq5_ne = getattr(cp, 'carFingerprint', None) == CAR.HYUNDAI_IONIQ_5
+    self.parking_session = None
     self.contract = StockMonitor(self.bus)
     self.contract_admitted = False
     self.next_update = self.last_journal = 0.
@@ -63,6 +65,11 @@ class KickOutput:
     if exclusive:
       for stamp, packets in frames:
         for address, data, bus in packets:
+          if address == 0x7B9 and bus == self.bus and self.parking_session is not None:
+            if 0 <= now - stamp / 1e9 < .1:
+              self.parking_session.observe(stamp, data)
+            else:
+              self.parking_session.invalid = True
           if address in SPAS and bus == self.bus:
             if 0 <= now - stamp / 1e9 < .1:
               self.contract.observe(address, bus, data, stamp / 1e9)
@@ -188,6 +195,7 @@ class KickOutput:
                      source_stamp=record.get('stamp'), source_ok=record.get('ok'),
                      source_origin=record.get('indicator_origin'), tbt_phase=record.get('tbt_phase'))
         self.request_id, self.request_side, self.accepted_id = None, 0, None
+        self.parking_session = None
     if valid_request and ident not in self.seen:
       # Consume rejected/expired requests too. Recovery requires a new policy edge.
       self.seen.append(ident)
@@ -198,7 +206,24 @@ class KickOutput:
                             record.get('tbt_lane_request') == ident else None)
         self.first_sent = None
         self.tapping = not isinstance(hold, dict)
+        if self.ioniq5_ne and not self.tapping and hold.get('source') == 'bluetooth' and cs.standstill:
+          self.parking_session = ParkingSession()
     return self.request_side if healthy else 0
+
+  def recovery_session(self, now):
+    session = self.parking_session
+    if session is None or session.invalid:
+      return session
+    # The normal handoff tolerates a silent ECU. Following live traffic instead
+    # requires both validated streams throughout, well inside Panda's 100 ms window.
+    hold = self.record.get('hold')
+    if (not self.ready or not isinstance(hold, dict) or hold.get('id') != self.request_id or hold.get('source') != 'bluetooth' or
+        not self.contract.stock_ready(now) or self.contract.stock_direction != 0 or
+        any(now - s.stamp >= .05 for s in self.contract.stock.values())):
+      session.invalid = True
+    elif session.restored and not session.stock_resumed:
+      session.stock_resumed = all(s.stamp > session.restored / 1e9 for s in self.contract.stock.values())
+    return session
 
   def feedback(self, cs, now, frames):
     """Acknowledge submitted SPAS frames; the common source separately observes the lamps."""

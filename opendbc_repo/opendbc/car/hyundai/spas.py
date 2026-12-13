@@ -12,6 +12,31 @@ from opendbc.car.crc import CRC16_XMODEM
 SPAS = {0x165: 24, 0x16A: 32}
 
 
+@dataclass
+class ParkingSession:
+  """One ECAN session, scoped to a single stationary Bluetooth request."""
+  extended: int = 0
+  refused: int = 0
+  restored: int = 0
+  invalid: bool = False
+  stock_resumed: bool = False
+
+  def observe(self, stamp, data):
+    # Require the exact response sequence. A late, malformed or unexpected
+    # response disables this alternate path for the rest of the request.
+    if len(data) == 8 and not self.invalid:
+      if not self.extended and data[:3] == b'\x06\x50\x03':
+        self.extended = stamp
+        return
+      if self.extended and not self.refused and stamp > self.extended and data[:4] == b'\x03\x7f\x28\x22':
+        self.refused = stamp
+        return
+      if self.refused and not self.restored and stamp > self.refused and data[:3] == b'\x06\x50\x01':
+        self.restored = stamp
+        return
+    self.invalid = True
+
+
 def checksum(address, data):
   crc = 0
   for b in bytes(data[2:]) + address.to_bytes(2, 'little'):
