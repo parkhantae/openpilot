@@ -110,6 +110,17 @@ def run_reader(trace):
       last_events[mac] = last_event
       recent_events.append(last_event)
       del recent_events[:-128]
+    # A cancelled short swipe is useful for input diagnosis, but must never
+    # enter a command journal or become eligible for replay.
+    token = decoder.suppressed_swipe
+    decoder.suppressed_swipe = None
+    if token and not testing:
+      last_event = {'id': uuid.uuid4().hex, 'time': now, 'address': mac, 'button': token,
+                    'action': device['mapping'].get(token, 'none'), 'emitted': False,
+                    'reason': 'gesture_cancelled'}
+      last_events[mac] = last_event
+      recent_events.append(last_event)
+      del recent_events[:-128]
   try:
     while True:
       now = time.monotonic()
