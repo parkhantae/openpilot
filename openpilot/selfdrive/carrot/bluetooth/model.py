@@ -146,6 +146,7 @@ class Decoder:
     self.holds = {}
     self.frame_open = False
     self.repeated = set()
+    self.suppressed_swipe = None
 
   @property
   def active_longs(self):
@@ -218,6 +219,7 @@ class Decoder:
 
   def feed(self, kind, code, value, now):
     self.repeated.clear()
+    self.suppressed_swipe = None
     self.frame_open = not (kind == 0 and code == 0)
     if kind == 0 and code == 3:  # SYN_DROPPED: ignore until all buttons have been released
       self.start = self.last = None
@@ -277,6 +279,14 @@ class Decoder:
       hold = self.holds.pop('touch', {})
       self.start = self.last = None
       duration = now - self.started
+      # Expose a completed, suppressed horizontal gesture to status only.
+      # Never turn a cancelled hold into a command, including after gear or
+      # pedal changes. Do not report incomplete, repeated or long gestures.
+      if (token in ('swipe:x+', 'swipe:x-', 'left', 'right') and
+          self.clicks.mapping.get(token) in ('blinkerLeft', 'blinkerRight') and
+          hold.get('expired') and not hold.get('fired') and not hold.get('short_fired') and
+          0 <= duration <= 1.5):
+        self.suppressed_swipe = token
       if token and not hold.get('fired') and not hold.get('expired') and not hold.get('short_fired') and 0 <= duration <= MAX_HOLD_SECONDS:
         if duration <= 1.5 or self.clicks.assigned(token, 'long'):
           releases.append((token, duration))
