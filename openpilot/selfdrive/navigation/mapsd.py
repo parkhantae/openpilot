@@ -70,6 +70,19 @@ def render_interval(cpu_seconds):
   return max(.1, cpu_seconds * 10)
 
 
+def render_ui_map(archive, renderer, ui_renderer, pose, route):
+  """Render the wider Ioniq view with its own projection and the shared road cache."""
+  if ui_renderer is None:
+    ui_renderer = MapRenderer(archive, meters_per_pixel=UI_METERS_PER_PIXEL, forward_offset=UI_FORWARD_OFFSET)
+    ui_renderer.roads = renderer.roads
+  lon, lat, bearing = pose
+  return ui_renderer, ui_renderer.render(Position(lat, lon, bearing), route)
+
+
+def record_map_timings(diagnostics, ui_valid, *, context, **metrics):
+  diagnostics.record(context={**context, 'ui_map_valid': ui_valid}, **metrics)
+
+
 def main():
   from openpilot.selfdrive.navigation.tiles import RemoteTiles
   from openpilot.selfdrive.navigation.mapbox_tiles import MapboxTiles
@@ -197,28 +210,26 @@ def main():
               else:
                 render_route, pose = None, None
             # Fetch only the current view; do not prefetch a whole country/route.
-            if pose is not None and render_route is not None:
+            # A UI-only request must leave the model stream blank.
+            if ready and pose is not None and render_route is not None:
               lon, lat, bearing = pose
-              view = Position(lat, lon, bearing)
-              # UI-only demand must never populate the model map stream.
-              if ready:
-                result = renderer.render(view, render_route)
-                if result.valid:
-                  image = result.image
-                  valid = True
-                  reason = 'ready'
-                  map_failures = 0
-              if ui_ready:
-                if ui_renderer is None:
-                  ui_renderer = MapRenderer(archive, meters_per_pixel=UI_METERS_PER_PIXEL, forward_offset=UI_FORWARD_OFFSET)
-                  ui_renderer.roads = renderer.roads
-                ui_result = ui_renderer.render(view, render_route)
-                if ui_result.valid:
-                  ui_image = ui_result.image
-                  ui_valid = True
-                  map_failures = 0
-            elif ready:
-              reason = 'route_match' if tracker is None else 'route_position'
+              result = renderer.render(Position(lat, lon, bearing), render_route)
+            else:
+              result = None
+            valid = result is not None and result.valid
+            reason = ('ready' if valid else 'route_match' if (tracker is None and pose is None)
+                      else 'route_position' if pose is None else 'tiles')
+            if valid:
+              image = result.image
+              map_failures = 0
+            if not ready:
+              reason = 'idle'
+            if ui_ready and pose is not None and render_route is not None:
+              ui_renderer, ui_result = render_ui_map(archive, renderer, ui_renderer, pose, render_route)
+              if ui_result.valid:
+                ui_image = ui_result.image
+                ui_valid = True
+                map_failures = 0
         except (OSError, ValueError, RuntimeError) as exc:
           map_failures += 1
           delay, reset = map_retry_policy(exc, map_failures)
@@ -247,9 +258,8 @@ def main():
         if finished >= next_preview:
           write_preview(image, reason=reason)
           next_preview = finished + .5
-        diagnostics.record(render_ms=(finished - started) * 1000, cpu_ms=cpu * 1000,
-                           context={'map_valid': valid, 'ui_map_valid': ui_valid, 'route_points': rendered_route_points,
-                                    'interval': render_interval(cpu),
+        record_map_timings(diagnostics, ui_valid, render_ms=(finished - started) * 1000, cpu_ms=cpu * 1000,
+                           context={'map_valid': valid, 'route_points': rendered_route_points, 'interval': render_interval(cpu),
                                     'parked_position_hold': position.held, 'stock_navi_route': stock_navi_mode})
       turn_status = synthesizer.turn_status if stock_navi_mode else None
       if turn_status != last_turn_status:
