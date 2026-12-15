@@ -171,6 +171,8 @@ Porter II EV automatic speed-button matching and the current single-press automa
 
 Porter II EV `PorterAutoCancelBelow30` defaults OFF and applies in `SpeedFromPCM=0`. A positive sub-30 future plan keeps button deceleration, while cancellation waits for a sub-30 current planned speed too. Explicit zero-plan, selected, navigation and close-lead low targets retain their existing conditions. Confirmation remains 0.3s; a low forecast still blocks automatic SET. This is neither a measured-vehicle-speed threshold nor automatic braking. Changes apply immediately; switching OFF clears the pending/cancel state without re-engaging cruise.
 
+Physical lead speed is converted to dashboard units before comparison with the cancel threshold. The automatic-SET lead target uses the same conversion; physical gap calculations and the 30km/h startup minimum remain.
+
 This uses target speed, not vehicle speed or lead distance alone. Cancellation is a request to release stock cruise, not a brake/stop command. No automatic re-engagement is added. This opt-in function still needs vehicle response validation.
 
 In Settings > Vehicle & Hardware > Porter Only, enable **Porter: dedicated GAP** (`PorterGapUse`) to share `PorterGap1`–`PorterGap4` between the Porter II EV conventional-cruise planner and button deceleration/optional low-target cancellation. Default OFF uses common `TFollowGap1`–`TFollowGap4`. Existing GAP selection buttons remain; switching modes never copies or resets either set of saved values.

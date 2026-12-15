@@ -1,4 +1,5 @@
 import ast
+import math
 from pathlib import Path
 from types import SimpleNamespace as NS
 import unittest
@@ -101,7 +102,7 @@ class TestPorterCancelPublish(unittest.TestCase):
                porter_lead_reaction_s=porter_lead_reaction_s,
                PorterLowSpeedCancel=PorterLowSpeedCancel, porter_cancel_target=porter_cancel_target,
                porter_cancel_speed_kph=porter_cancel_speed_kph,
-               DT_CTRL=.01, CV=NS(MS_TO_KPH=3.6), cloudlog=NS(info=lambda *args: None))
+               DT_CTRL=.01, CV=NS(MS_TO_KPH=3.6), math=math, cloudlog=NS(info=lambda *args: None))
     exec(compile(ast.Module(body=[fn], type_ignores=[]), 'actual_porter_cancel_adapter', 'exec'), env)
     cls.function = staticmethod(env['update_porter_cancel'])
 
@@ -166,6 +167,59 @@ class TestPorterCancelPublish(unittest.TestCase):
     self.cs.vEgo = 2
     self.run_frames(planner=50)
     self.assertFalse(self.cc.cruiseControl.cancel)
+
+  def test_close_lead_uses_dashboard_units_at_the_cancel_boundary(self):
+    for ratio, lead_kph, threshold, expected in (
+        (.9, 28, 30, False), (.9, 25, 30, True),
+        (1.1, 32, 30, True), (1., 30, 30, False),
+        (.9, 36, 40, False), (.9, 35, 40, True)):
+      with self.subTest(ratio=ratio, lead_kph=lead_kph, threshold=threshold):
+        self.setUp()
+        self.values.update(PorterAutoCancelBelow30=True, PorterAutoCancelSpeed=threshold)
+        self.cs.vEgo, self.cs.vCluRatio = lead_kph / 3.6, ratio
+        self.sm['radarState'].leadOne = NS(status=True, dRel=10., vRel=0.)
+        self.run_frames(planner=60)
+        self.assertEqual(self.cc.cruiseControl.cancel, expected)
+
+  def test_bad_scaling_cannot_turn_a_higher_current_plan_into_a_stop(self):
+    for ratio in (float('inf'), float('nan'), 0., .49, 1.51):
+      with self.subTest(ratio=ratio):
+        self.setUp()
+        self.values.update(PorterAutoCancelBelow30=True)
+        self.cs.vCluRatio = ratio
+        self.sm['longitudinalPlan'].vTargetNow = 35 / 3.6
+        self.run_frames(planner=20)
+        self.assertFalse(self.cc.cruiseControl.cancel)
+        self.sm['radarState'].leadOne = NS(status=True, dRel=10., vRel=0.)
+        self.cs.vEgo = 25 / 3.6
+        self.run_frames(planner=20, start=40)
+        self.assertTrue(self.cc.cruiseControl.cancel)
+
+  def test_standby_candidate_uses_the_same_lead_units_without_changing_speed_floor(self):
+    for ratio, lead_kph, expected in ((.9, 28., True), (.9, 25., False), (1.1, 32., False)):
+      with self.subTest(ratio=ratio, lead_kph=lead_kph):
+        self.setUp()
+        self.values.update(PorterAutoSetMain=True)
+        self.obj.CP.safetyConfigs = [NS(safetyParam=15489)]
+        self.cs.cruiseState.enabled, self.cs.cruiseState.available = False, True
+        self.cs.vEgo, self.cs.vCluRatio = 40 / 3.6, ratio
+        self.cs.vEgoCluster = 40 / ratio / 3.6
+        self.cs.wheelSpeeds = NS(fl=40 / 3.6, rr=40 / 3.6)
+        self.cc.enabled = self.cc.cruiseControl.resume = False
+        self.sm['radarState'].leadOne = NS(status=True, dRel=10., vRel=(lead_kph - 40) / 3.6)
+        self.run_frames(planner=60)
+        self.assertEqual(self.cc.cruiseControl.resume, expected)
+
+    # Even an otherwise eligible forecast does not admit a sub-30 release.
+    self.setUp()
+    self.values.update(PorterAutoSetMain=True)
+    self.obj.CP.safetyConfigs = [NS(safetyParam=15489)]
+    self.cs.cruiseState.enabled, self.cs.cruiseState.available = False, True
+    self.cs.vEgo, self.cs.vEgoCluster = 29 / 3.6, 32 / 3.6
+    self.cs.wheelSpeeds = NS(fl=29 / 3.6, rr=29 / 3.6)
+    self.cc.enabled = self.cc.cruiseControl.resume = False
+    self.run_frames(planner=60)
+    self.assertFalse(self.cc.cruiseControl.resume)
 
   def test_live_setting_controls_current_plan_confirmation(self):
     self.values.update(PorterAutoCancelBelow30=True, PorterAutoCancelSpeed=25)
@@ -296,6 +350,7 @@ class TestPorterCancelPublish(unittest.TestCase):
       self.cs.wheelSpeeds = NS(fl=32/3.6, rr=32/3.6)
       self.run_frames(planner=36, start=40)
       self.assertTrue(self.cc.cruiseControl.resume)
+
   def test_cluster_profile_accepts_dashboard30_with_plausible_wheels_only(self):
     self.values['PorterAutoSetMain'] = True
     self.obj.CP.safetyConfigs = [NS(safetyParam=60417)]

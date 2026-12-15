@@ -4,6 +4,7 @@ import math
 import pytest
 
 from opendbc.car.hyundai.porter import PorterLeadTracker, porter_lead_target_kph
+from opendbc.car.hyundai.porter_cancel import porter_cancel_target
 from opendbc.car.hyundai.porter_pedal_set import pedal_capture_safe
 
 
@@ -44,6 +45,33 @@ def test_capture_at_matched_speed_uses_same_units_and_still_rejects_closing_lead
   assert not pedal_capture_safe(**(args | dict(relative=-2.)))
   assert not pedal_capture_safe(**(args | dict(distance=20.)))
   assert not pedal_capture_safe(**(args | dict(target=70.)))
+
+
+@pytest.mark.parametrize('ratio,physical_kph,threshold,expected', [
+  (.9, 28., 30., 60.), (.94, 29., 30., 60.),
+  (.9, 25., 30., 25. / .9), (1.1, 32., 30., 32. / 1.1),
+  (.9, 36., 40., 60.), (.9, 35., 40., 35. / .9),
+])
+def test_cancel_lead_target_is_compared_in_dashboard_units(ratio, physical_kph, threshold, expected):
+  assert porter_cancel_target(60., 60., None, physical_kph / 3.6, 10., 0., 2,
+                              lead_visible=True, cluster_ratio=ratio, cancel_speed=threshold) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('ratio', [.9, .94, 1., 1.1])
+def test_cancel_keeps_explicit_stops_navigation_limits_and_distant_lead_behavior(ratio):
+  args = (40. / 3.6, 10., -5. / 3.6, 2)
+  assert porter_cancel_target(0., 60., None, *args, lead_visible=True, cluster_ratio=ratio) == 0.
+  assert porter_cancel_target(60., 60., 15., *args, lead_visible=False, cluster_ratio=ratio) == 15.
+  assert porter_cancel_target(60., 60., None, 40. / 3.6, 100., 0., 2,
+                              lead_visible=True, cluster_ratio=ratio) == 60.
+
+
+@pytest.mark.parametrize('ratio', [0., -.9, .49, 1.51, math.nan, math.inf])
+def test_cancel_invalid_scaling_retains_legacy_assumption_and_finite_target(ratio):
+  expected = porter_cancel_target(60., 60., None, 25. / 3.6, 10., 0., 2, lead_visible=True)
+  assert expected == 25.
+  assert porter_cancel_target(60., 60., None, 25. / 3.6, 10., 0., 2,
+                              lead_visible=True, cluster_ratio=ratio) == expected
 
 
 @pytest.mark.parametrize('ratio', [0., -.94, .49, 1.51, math.nan, math.inf])

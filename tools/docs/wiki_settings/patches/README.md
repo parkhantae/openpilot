@@ -132,6 +132,11 @@ Wiki directory; regenerate to preserve the reviewed manual content. Validate
 before publishing. This branch-specific patch is not a live Wiki publication
 and must not be generated from a catalog that lacks this setting.
 
+Cancellation and automatic-SET lead targets now compare physical lead speed
+after conversion to dashboard units. Physical gap calculations, the 30km/h
+startup minimum and Panda limits remain. The same clarification is included in
+the `PorterAutoSetMain` pages supplied by `porter-long-pedal.patch`.
+
 ## Porter common and dedicated GAP times
 
 `porter-gap-times.patch` supplies branch-specific Korean/English manual regions

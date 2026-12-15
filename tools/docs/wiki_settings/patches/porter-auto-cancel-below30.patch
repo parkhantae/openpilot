@@ -1,13 +1,14 @@
 --- a/KO-포터-저속-목표-시-크루즈-취소.md
 +++ b/KO-포터-저속-목표-시-크루즈-취소.md
-@@ -29 +29,19 @@
+@@ -29 +29,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="bffc2fe914e07abae7de7352e6a22529220a371fb464c9bd9a4ae7718a9682b8" reviewed-at="2026-11-18T01:10:29.451113+00:00" -->
++<!-- CARROT:REVIEW reviewed-for="bffc2fe914e07abae7de7352e6a22529220a371fb464c9bd9a4ae7718a9682b8" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### 동작
 +
 +취소 기준속도 설정 미만의 목표를 0.3초 확인한 뒤 순정 OFF까지 취소를 요청합니다. 양수 미래 계획만 낮으면 버튼 감속을 유지하고 현재 계획도 기준 미만인지 확인합니다. 계획 0·선택·내비·근접 앞차 목표도 판단합니다.
++근접 앞차 속도는 계기판 단위로 환산한 뒤 취소 기준 및 자동 SET 목표와 비교합니다. 거리·상대운동 계산과 30km/h 시작 하한, 버튼·Panda 한도는 유지합니다.
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->
@@ -23,14 +24,15 @@
 +<!-- CARROT:SECTION:END REFERENCE -->
 --- a/EN-Porter-cancel-cruise-at-low-target.md
 +++ b/EN-Porter-cancel-cruise-at-low-target.md
-@@ -29 +29,19 @@
+@@ -29 +29,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="bffc2fe914e07abae7de7352e6a22529220a371fb464c9bd9a4ae7718a9682b8" reviewed-at="2026-11-18T01:10:29.454785+00:00" -->
++<!-- CARROT:REVIEW reviewed-for="bffc2fe914e07abae7de7352e6a22529220a371fb464c9bd9a4ae7718a9682b8" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### Behavior
 +
 +A target strictly below the configured cancel speed for 0.3s requests cancellation until stock OFF. A positive low future plan retains button deceleration and also requires a low current plan. Zero-plan, selected, navigation and close-lead targets also apply.
++Close-lead speed is converted to dashboard units before comparison with cancellation and automatic-SET target limits. Physical gap calculations, the 30km/h startup minimum and button/Panda limits remain.
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->
@@ -46,14 +48,15 @@
 +<!-- CARROT:SECTION:END REFERENCE -->
 --- a/ZH-波特-低目标速度时取消巡航.md
 +++ b/ZH-波特-低目标速度时取消巡航.md
-@@ -29 +29,19 @@
+@@ -29 +29,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="bffc2fe914e07abae7de7352e6a22529220a371fb464c9bd9a4ae7718a9682b8" reviewed-at="2026-11-18T01:10:29.458579+00:00" -->
++<!-- CARROT:REVIEW reviewed-for="bffc2fe914e07abae7de7352e6a22529220a371fb464c9bd9a4ae7718a9682b8" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### 行为
 +
 +目标持续0.3秒严格低于取消阈值后请求取消直至原厂巡航关闭。仅正值未来计划较低时保持按钮减速，并要求当前计划也低于阈值。零速计划、选择速度、导航及近距离前车目标同样参与判断。
++近距离前车速度换算为仪表单位后，再与取消阈值及自动SET目标限制比较。保留实际距离与相对运动计算、30km/h起步下限及按钮/Panda限制。
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->
@@ -69,14 +72,15 @@
 +<!-- CARROT:SECTION:END REFERENCE -->
 --- a/KO-포터-크루즈-취소-기준속도.md
 +++ b/KO-포터-크루즈-취소-기준속도.md
-@@ -31 +31,19 @@
+@@ -31 +31,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="033ec4af4fb890e224f40c575ec2ee3f9a2f8fb13682d9301d2eae4293db3bc7" reviewed-at="2026-11-18T01:10:29.462053+00:00" -->
++<!-- CARROT:REVIEW reviewed-for="033ec4af4fb890e224f40c575ec2ee3f9a2f8fb13682d9301d2eae4293db3bc7" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### 동작
 +
 +높이면 더 높은 목표에서 취소하고 낮추면 더 낮은 목표까지 기다립니다. 같은 기준속도의 목표는 취소하지 않으며 미래 계획과 현재 계획의 확인 구분을 유지합니다.
++근접 앞차 속도는 계기판 단위로 환산한 뒤 취소 기준 및 자동 SET 목표와 비교합니다. 거리·상대운동 계산과 30km/h 시작 하한, 버튼·Panda 한도는 유지합니다.
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->
@@ -92,14 +96,15 @@
 +<!-- CARROT:SECTION:END REFERENCE -->
 --- a/EN-Porter-cruise-cancel-threshold.md
 +++ b/EN-Porter-cruise-cancel-threshold.md
-@@ -31 +31,19 @@
+@@ -31 +31,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="033ec4af4fb890e224f40c575ec2ee3f9a2f8fb13682d9301d2eae4293db3bc7" reviewed-at="2026-11-18T01:10:29.465555+00:00" -->
++<!-- CARROT:REVIEW reviewed-for="033ec4af4fb890e224f40c575ec2ee3f9a2f8fb13682d9301d2eae4293db3bc7" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### Behavior
 +
 +Higher values cancel at higher targets; lower values wait for lower targets. A target equal to the threshold does not cancel. Future and current plan confirmation remain separate.
++Close-lead speed is converted to dashboard units before comparison with cancellation and automatic-SET target limits. Physical gap calculations, the 30km/h startup minimum and button/Panda limits remain.
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->
@@ -115,14 +120,15 @@
 +<!-- CARROT:SECTION:END REFERENCE -->
 --- a/ZH-波特-巡航取消阈值.md
 +++ b/ZH-波特-巡航取消阈值.md
-@@ -31 +31,19 @@
+@@ -31 +31,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="033ec4af4fb890e224f40c575ec2ee3f9a2f8fb13682d9301d2eae4293db3bc7" reviewed-at="2026-11-18T01:10:29.469627+00:00" -->
++<!-- CARROT:REVIEW reviewed-for="033ec4af4fb890e224f40c575ec2ee3f9a2f8fb13682d9301d2eae4293db3bc7" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### 行为
 +
 +增大在更高目标速度取消，减小等待更低目标速度。目标等于阈值时不取消，并保持未来计划与当前计划的确认区分。
++近距离前车速度换算为仪表单位后，再与取消阈值及自动SET目标限制比较。保留实际距离与相对运动计算、30km/h起步下限及按钮/Panda限制。
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->

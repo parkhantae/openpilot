@@ -189,6 +189,8 @@ class Controls:
     cancel_target = None
     if eligible:
       lead = self.sm['radarState'].leadOne
+      ratio = getattr(CS, 'vCluRatio', 1.)
+      ratio = ratio if math.isfinite(ratio) and .5 <= ratio <= 1.5 else 1.
       # Use the same applied planner TF as button speed matching below.
       target_args = (
         planner_kph if self.sm.all_checks(['longitudinalPlan']) else None, CS.vCruiseCluster,
@@ -196,6 +198,7 @@ class Controls:
         CS.vEgo, lead.dRel, lead.vRel, self.sm['selfdriveState'].personality.raw + 1)
       target_options = {
         'lead_visible': self.sm.all_checks(['radarState']) and lead.status,
+        'cluster_ratio': ratio,
         'reaction_s': porter_lead_reaction_s(self.params),
         'gap_time_s': porter_gap_time_s(self.params, self.sm['selfdriveState'].personality.raw + 1,
                                     getattr(self.sm['longitudinalPlan'], 'tFollow', None)
@@ -203,7 +206,6 @@ class Controls:
       # Auto SET must still respect the full forecast; postponing CANCEL must
       # never authorize re-engagement into an anticipated low-speed stop.
       target = porter_cancel_target(*target_args, **target_options, cancel_speed=auto_set_min)
-      ratio = CS.vCluRatio if getattr(CS, 'vCluRatio', 0) > .5 else 1.
       now_kph = getattr(self.sm['longitudinalPlan'], 'vTargetNow', None)
       if now_kph is not None:
         now_kph = now_kph * CV.MS_TO_KPH / ratio

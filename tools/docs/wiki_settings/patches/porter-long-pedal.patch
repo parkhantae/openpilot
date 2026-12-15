@@ -46,14 +46,15 @@
 +<!-- CARROT:SECTION:END REFERENCE -->
 --- a/EN-Porter-automatic-SET-from-MAIN-standby.md
 +++ b/EN-Porter-automatic-SET-from-MAIN-standby.md
-@@ -29 +29,19 @@
+@@ -29 +29,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### Behavior
 +
 +From confirmed MAIN standby, a fresh accelerator press of at least 1s followed by release requests one SET− press and release. At most six frames/120ms; actual OEM ON ends remaining SET frames. Taps and holds from 0.4s to less than 1s send no SET.
++Close-lead speed is converted to dashboard units before comparison with cancellation and automatic-SET target limits. Physical gap calculations, the 30km/h startup minimum and button/Panda limits remain.
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->
@@ -115,14 +116,15 @@
 +<!-- CARROT:SECTION:END REFERENCE -->
 --- a/KO-포터-MAIN-대기-중-자동-SET.md
 +++ b/KO-포터-MAIN-대기-중-자동-SET.md
-@@ -29 +29,19 @@
+@@ -29 +29,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### 동작
 +
 +확인된 MAIN 대기에서 새로 엑셀을 1초 이상 밟았다 놓으면 SET− 한 번과 해제를 요청합니다. 누름은 최대6프레임/120ms이며 실제 순정 ON이 확인되면 남은 SET을 중단합니다. 0.4초 미만 톡과 0.4초 이상~1초 미만 입력은 SET을 보내지 않습니다.
++근접 앞차 속도는 계기판 단위로 환산한 뒤 취소 기준 및 자동 SET 목표와 비교합니다. 거리·상대운동 계산과 30km/h 시작 하한, 버튼·Panda 한도는 유지합니다.
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->
@@ -138,14 +140,15 @@
 +<!-- CARROT:SECTION:END REFERENCE -->
 --- a/ZH-波特-MAIN待机自动SET.md
 +++ b/ZH-波特-MAIN待机自动SET.md
-@@ -29 +29,19 @@
+@@ -29 +29,20 @@
 -<!-- CARROT:REVIEW reviewed-for="" -->
-+<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-05T00:00:00+09:00" -->
++<!-- CARROT:REVIEW reviewed-for="f3b3c675dd06af5f7a8ccc1c8aeacce6f84ba682a7cbc2ff3b06b8eceabc85f2" reviewed-at="2026-12-15T06:05:56.025084+00:00" -->
 +
 +<!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 +### 行为
 +
 +确认MAIN待机后，重新踩油门至少1秒再松开，请求一次SET−并释放。最多6帧/120毫秒；确认原厂开启后结束剩余SET帧。短踩及0.4秒至不足1秒输入不发送SET。
++近距离前车速度换算为仪表单位后，再与取消阈值及自动SET目标限制比较。保留实际距离与相对运动计算、30km/h起步下限及按钮/Panda限制。
 +<!-- CARROT:SECTION:END BEHAVIOR -->
 +
 +<!-- CARROT:SECTION:BEGIN USAGE -->

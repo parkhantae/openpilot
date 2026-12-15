@@ -15,7 +15,12 @@ def porter_cancel_speed_kph(value=30):
 
 def porter_cancel_target(planner, selected, navigation, ego, distance, relative, gap, *,
                          lead_visible=False, gap_time_s=None, reaction_s=PORTER_LEAD_REACTION_S,
-                         planner_now=None, cancel_speed=30):
+                         planner_now=None, cancel_speed=30, cluster_ratio=1.):
+  # Planner/selected/navigation and the cancellation threshold use dashboard
+  # km/h. Convert the physical lead speed, keeping physical gap geometry intact.
+  # Missing/invalid scaling retains the legacy unit assumption.
+  if not math.isfinite(cluster_ratio) or not .5 <= cluster_ratio <= 1.5:
+    cluster_ratio = 1.
   # Zero navigation/selected values mean unavailable; zero planner speed is a stop.
   candidates = [v for v in (selected, navigation) if v is not None and math.isfinite(v) and 0 < v <= 250]
   if planner is not None and math.isfinite(planner) and 0 <= planner <= 250:
@@ -28,10 +33,10 @@ def porter_cancel_target(planner, selected, navigation, ego, distance, relative,
     else:
       candidates.append(planner)
   if lead_visible and all(math.isfinite(v) for v in (ego, distance, relative)) and ego >= 0 and distance > 0:
-    lead_speed = max(0., ego + relative) * 3.6
+    lead_speed = max(0., ego + relative) * 3.6 / cluster_ratio
     # Reuse the existing selected-lead constraint without changing its 30 floor.
     cap = porter_lead_target_kph(PORTER_CRUISE_MAX_KPH, ego, distance, relative, gap,
-                               gap_time_s=gap_time_s, reaction_s=reaction_s)
+                               gap_time_s=gap_time_s, reaction_s=reaction_s, cluster_ratio=cluster_ratio)
     threshold = porter_cancel_speed_kph(cancel_speed)
     if cap <= max(30., threshold) and lead_speed < threshold:
       candidates.append(lead_speed)
