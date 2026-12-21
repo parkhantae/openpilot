@@ -53,7 +53,7 @@ def test_acknowledged_turn_hold_survives_flash_cycles_and_stops_on_override():
   assert intent.choose(data, 'ready', 7, now)[0] == 0
 
 
-@pytest.mark.parametrize('blocked', [None, 'source_stale', 'offroad', 'override', 'old_report', 'wrong_ack', 'released',
+@pytest.mark.parametrize('blocked', [None, 'relay_v3', 'source_stale', 'offroad', 'override', 'old_report', 'wrong_ack', 'released',
                                    'released_during_read', 'override_during_read', 'CanfdBlinkerKick', 'CanfdBlinkerControl'])
 def test_owned_hold_renews_before_slow_metadata_read(monkeypatch, blocked):
   import asyncio
@@ -110,6 +110,11 @@ def test_owned_hold_renews_before_slow_metadata_read(monkeypatch, blocked):
     clock[0] += .02
 
   monitor.client.call = board
+  if blocked == 'relay_v3':
+    monitor.protocol_version = 3
+    assert asyncio.run(monitor.renew_hold(bytes(32))) == 0
+    assert calls == []
+    return
   asyncio.run(monitor.exchange(bytes(32)))
   if blocked is None:
     assert calls == ['command', 'meta']

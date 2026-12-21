@@ -114,6 +114,8 @@ def test_real_monitor_to_production_controller(monkeypatch, tmp_path, controller
     writes.append(packet[10]); step(packet)
   async def run():
     m = b1.Monitor(); m.attrs = {b1.META: 'meta', b1.CONTROL: 'control'}; m.params = params; m.client.call = board
+    from tools.jetlink.blink_owner import Owner
+    m.output_owner = Owner("S3 BLE", directory=tmp_path, clock=lambda: clock.now)
     await m.exchange(key)
     assert writes == [3] and m.protocol_version == 3
     clock.now += .1; m.next_start = 0

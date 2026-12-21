@@ -282,6 +282,9 @@ class Monitor:
 
   async def renew_hold(self, key):
     from tools.jetlink.blink_owner import external_output_allowed
+    # Contact relays require a fresh board report and RelayIntent device/direction checks before every renewal.
+    if self.protocol_version != 2:
+      return 0
     # Renew an acknowledged hold before a potentially slow ATT metadata read.
     # The board still enforces its local CAN, driver and ownership guards.
     if (not self.board_report or not self.worker or not self.output_owner.held or
