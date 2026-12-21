@@ -488,6 +488,7 @@
                 "CruiseEcoControl",
                 "CruiseCoastingPercent",
                 "CarrotCruiseMode",
+                "ParallaxLaneAssist",
                 "CarrotCruiseDecel",
                 "CarrotCruiseAtcDecel"
               ]
@@ -1281,6 +1282,7 @@
       "descr": "Parallax가 도와주는 범위\n0: 기존 방식\n1: 가감속만\n2: 가감속과 조향\n3: 조건부 자동 전환. 부팅 시 꺼짐\n모드 3은 LFA버튼작동모드 2로 설정 후 LFA를 짧게 눌렀다 떼면 대기. 다시 누르면 해제. 일반 크루즈는 별도로 켜야 함.\n콤마4의 Carrot 표시가 회색이면 대기, 녹색이면 작동 중. 당근파일럿이 가감속을 제어할 때 신호 정지·교차로 통과·회전 안내 등 조건에 따라 작동.\n모드 1~3은 Jetson Springbock 또는 NOO v8 필요. 처음 설정하면 인터넷 연결 후 두 기기 모두 재부팅. 마이크 소리 특징을 USB로 전송하며 소리 없이도 작동. 실험용.",
       "related": [
         "LfaButtonMode",
+        "ParallaxLaneAssist",
         "CarrotCruiseDecel",
         "CarrotCruiseAtcDecel"
       ],
@@ -1294,6 +1296,25 @@
       "max": 3,
       "default": 0,
       "unit": 1
+    },
+    {
+      "group": "크루즈",
+      "name": "ParallaxLaneAssist",
+      "title": "Parallax 고속 차로 중앙 보정",
+      "descr": "고속에서 Parallax 조향이 허용될 때 차선을 이용해 차로 중앙 쪽으로 조금 보정함. 끄면 보정만 서서히 사라지고 기존 조향은 유지됨. 약 1초마다 설정 확인.",
+      "related": ["CarrotCruiseMode"],
+      "egroup": "CRUISE",
+      "etitle": "Parallax highway lane centering",
+      "edescr": "Uses lane lines to help center the car at highway speed when Parallax steering is active. Switching off fades out the correction and keeps the underlying steering. Checked about once per second.",
+      "cgroup": "巡航设置",
+      "ctitle": "Parallax 高速车道居中修正",
+      "cdescr": "仅在高速且允许 Parallax 转向时根据车道线微调。关闭后修正逐渐消失，保留原有转向。约每秒读取一次设置。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "toggle",
+      "risk": "high"
     },
     {
       "group": "크루즈",
@@ -1639,14 +1660,14 @@
       "group": "조향일반",
       "name": "AutoTurnControl",
       "title": "ATC: AutoTurnControl(0)",
-      "descr": "0:사용안함\n1:차선변경·턴\n2:차선변경·턴+속도\n3:속도\n우회전 전 자동 차선변경 거리는 세부 설정에서 조정함. 0m는 끄기임. 추가 기능은 1·2번에서만 작동함.\n포터2 EV 및 아이오닉5 HDA2·CAMERA SCC 토크 조향의 내비 턴은 예상 회전율 감소만으로 종료하지 않음. 해당 방향 핸들이 80도를 넘은 뒤 이동 중 ±15도 안으로 0.2초 복귀하면 종료하며, 같은 턴 안내의 실행은 최대 10초로 제한함. 내비 상태 변경·조향 해제·운전자 반대 방향 방향지시등 요청이 우선하며 유효한 모델 출력과 최신 차량·조향·내비 상태가 있어야 턴을 시작·유지함.\n해당 방향 핸들이 80도를 넘은 뒤 이동 중 반대 토크의 운전자 조작이 감지되고 핸들이 반대 방향 15도를 넘으면 자동 내비 턴을 중단함. 중단한 방향의 지난 안내로 다시 시작하지 않으며, 같은 방향의 새 준비 안내와 양수 남은 거리의 현재 턴이 순서대로 확인되어야 자동 재시작함. 다음 반대 방향 턴, 운전자 방향지시등 요청과 조향을 다시 켠 새 세션은 유지함. 토크·증가율·운전자 양보·Panda 한도는 바꾸지 않음.",
+      "descr": "0: 사용 안 함\n1: 차선변경·턴\n2: 차선변경·턴 + 속도 제어\n3: 속도 제어만",
       "related": ["AutoTurnControlRightLaneChange"],
       "egroup": "LATSET",
       "etitle": "ATC: AutoTurnControl",
-      "edescr": "0: off, 1: lane change/turn, 2: lane change/turn + speed, 3: speed. Set the right lane-change distance in details. Zero metres disables it. The add-on operates with mode 1 or 2.\nFor Porter II EV and Ioniq 5 HDA2 CAMERA SCC torque steering, decreasing predicted yaw alone does not finish a navigation turn. After steering exceeds 80 degrees in the turn direction, return within ±15 degrees for 0.2s while moving finishes it; an unchanged turn cue executes for at most 10s. Navigation changes, lateral disengagement and opposite physical turn-signal requests take priority; valid model output and fresh vehicle, control and navigation state are required to start and retain a turn.\nAfter the wheel exceeds 80 degrees in the turn direction, detected opposing driver input and a moving wheel past 15 degrees into the opposite direction abort the automatic navigation turn. A returning old cue cannot restart that direction; automatic rearm requires a fresh same-direction preparation followed by a current turn with positive remaining distance. The next opposite turn, driver turn-signal requests and a new lateral session remain available. Torque, rate, driver-yield and Panda limits are unchanged.",
+      "edescr": "0: Off\n1: Lane changes and turns\n2: Lane changes, turns and speed control\n3: Speed control only",
       "cgroup": "转向设置",
       "ctitle": "ATC: 自动转向控制",
-      "cdescr": "0: 关闭，1: 变道/转弯，2: 变道/转弯+速度，3: 速度。右转前自动变道距离在详细设置中调整，0米关闭，仅在模式1或2下工作。\n波特II EV及IONIQ 5 HDA2 CAMERA SCC力矩转向的导航转弯，不再仅因预测转动速度下降而结束。同方向转向角超过80度后，行驶中回到±15度内持续0.2秒结束；同一转弯提示最多执行10秒。导航变化、横向控制关闭和驾驶员反向转向灯请求优先，需要有效模型输出及最新车辆、控制和导航状态才能开始或保持转弯。\n方向盘在转弯方向超过80度后，行驶中检测到驾驶员反向输入且方向盘转入反方向超过15度时，中止自动导航转弯。旧提示再次出现不能重启同方向转弯；自动重启需先收到有效的同方向准备提示，再收到剩余距离为正的当前转弯。下一次反向转弯、驾驶员转向灯请求及新横向控制会话仍可用。扭矩、变化率、驾驶员让行及Panda限制不变。",
+      "cdescr": "0: 关闭\n1: 变道和转弯\n2: 变道、转弯和控速\n3: 仅控速",
       "min": 0,
       "max": 3,
       "default": 0,

@@ -3,7 +3,7 @@ import pytest
 from types import SimpleNamespace
 
 from openpilot.common.constants import CV
-from openpilot.selfdrive.carrot import carrot_serv
+from openpilot.selfdrive.carrot import carrot_navi_control, carrot_serv
 from openpilot.selfdrive.carrot.carrot_serv import CarrotServ
 
 
@@ -142,13 +142,13 @@ def test_share_navi_snapshot_until_disconnect(monkeypatch, disconnect):
   serv = _serv()
   sm = _SubMaster(_message())
   parsed = []
-  parse = carrot_serv.parse_carrot_navi_control
+  parse = carrot_navi_control.parse_carrot_navi_control
 
   def counted(data):
     parsed.append(parse(data))
     return parsed[-1]
 
-  monkeypatch.setattr(carrot_serv, "parse_carrot_navi_control", counted)
+  monkeypatch.setattr(carrot_navi_control, "parse_carrot_navi_control", counted)
   snapshot = serv.read_carrot_navi(sm)
   assert serv._update_carrot_navi(sm, snapshot)
   sm.updated["carrotNavi"] = False
@@ -410,7 +410,7 @@ def test_applies_7714_vehicle_route_traffic_and_secondary_sdi():
 
 @pytest.mark.parametrize("receipt_ns", (0, 9_800_000_000))
 def test_vehicle_heartbeat_does_not_restart_dead_reckoning(monkeypatch, receipt_ns):
-  from openpilot.selfdrive.carrot import carrot_serv
+  from openpilot.selfdrive.carrot import carrot_navi_control, carrot_serv
 
   serv = _serv()
   data = _message()
@@ -443,7 +443,7 @@ def test_vehicle_heartbeat_does_not_restart_dead_reckoning(monkeypatch, receipt_
 
 
 def test_future_vehicle_receipt_cannot_create_a_fix(monkeypatch):
-  from openpilot.selfdrive.carrot import carrot_serv
+  from openpilot.selfdrive.carrot import carrot_navi_control, carrot_serv
 
   serv = _serv()
   data = _message()
@@ -553,7 +553,7 @@ def test_vehicle_navi_speed_bump_requires_both_settings_and_distance():
 
 @pytest.mark.parametrize('mode, expected_source, expected_speed', [(0, 'road', 200), (1, 'vturn', 110), (2, 'route', 70), (3, 'route', 70)])
 def test_curve_selection_ignores_retired_model_speed(monkeypatch, mode, expected_source, expected_speed):
-  from openpilot.selfdrive.carrot import carrot_serv
+  from openpilot.selfdrive.carrot import carrot_navi_control, carrot_serv
 
   class Params:
     def __init__(self, *_args):

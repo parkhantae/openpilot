@@ -1406,6 +1406,8 @@ class CarrotServ:
       self.xDistToTurnNext = old_next_dist
 
   def read_carrot_navi(self, sm):
+    if sm.alive['carrotNavi'] and sm.valid['carrotNavi'] and not sm.updated['carrotNavi'] and not getattr(sm, 'logMonoTime', {}).get('carrotNavi'):
+      return self.carrot_navi_control
     if not hasattr(self, '_carrot_navi_cache'):
       self._carrot_navi_cache = CarrotNaviControlCache()
     return self._carrot_navi_cache.read(sm)
