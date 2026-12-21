@@ -5,6 +5,11 @@ import sys
 import tempfile
 import unittest
 
+if __package__:
+  from .ioniq_catalog import write_shared_catalog
+else:
+  from ioniq_catalog import write_shared_catalog
+
 
 SPEC_ROOT = Path(__file__).resolve().parents[1]
 CI_CHECK_PATH = SPEC_ROOT / "ci_check.py"
@@ -32,7 +37,7 @@ class WikiSettingsCiCheckTest(unittest.TestCase):
       output = root / "report"
 
       status, report = CI_CHECK.run_check(
-        catalog=CI_CHECK.DEFAULT_CATALOG,
+        catalog=write_shared_catalog(CI_CHECK.DEFAULT_CATALOG, root),
         wiki_dir=wiki,
         output_dir=output,
         locales=("ko", "en", "zh"),
@@ -47,8 +52,7 @@ class WikiSettingsCiCheckTest(unittest.TestCase):
       self.assertTrue((output / "summary.md").is_file())
       self.assertTrue((output / "pages.diff").is_file())
       stored = json.loads((output / "summary.json").read_text(encoding="utf-8"))
-      catalog = json.loads(CI_CHECK.DEFAULT_CATALOG.read_text(encoding="utf-8"))
-      self.assertEqual(stored["result"]["settings"], len(catalog["params"]))
+      self.assertEqual(stored["result"]["settings"], 233)
       self.assertEqual(stored["validationIssues"], [])
       self.assertIn("Settings-Catalog.md", (output / "pages.diff").read_text(encoding="utf-8"))
 
@@ -65,6 +69,23 @@ class WikiSettingsCiCheckTest(unittest.TestCase):
           catalog_commit="a" * 40,
           wiki_commit=None,
         )
+
+  def test_full_ioniq_catalog_report_includes_the_phone_map(self):
+    params = json.loads(CI_CHECK.DEFAULT_CATALOG.read_text(encoding="utf-8"))["params"]
+    with tempfile.TemporaryDirectory() as temp:
+      output = Path(temp) / "report"
+      status, report = CI_CHECK.run_check(
+        catalog=CI_CHECK.DEFAULT_CATALOG,
+        wiki_dir=None,
+        output_dir=output,
+        locales=("ko", "en", "zh"),
+        catalog_commit="a" * 40,
+        wiki_commit=None,
+      )
+      self.assertEqual(status, 0, report["validationIssues"])
+      stored = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+      self.assertEqual(stored["result"]["settings"], len(params))
+      self.assertIn("CarrotNaviOnroad", stored["result"]["settingChanges"]["added"])
 
 
 if __name__ == "__main__":

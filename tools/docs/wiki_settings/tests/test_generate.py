@@ -6,6 +6,11 @@ import tempfile
 import unittest
 from urllib.parse import quote
 
+if __package__:
+  from .ioniq_catalog import write_shared_catalog
+else:
+  from ioniq_catalog import write_shared_catalog
+
 
 SPEC_ROOT = Path(__file__).resolve().parents[1]
 GENERATOR_PATH = SPEC_ROOT / "generate.py"
@@ -80,21 +85,18 @@ def write_catalog(root, payload):
 
 class WikiSettingsGeneratorTest(unittest.TestCase):
   def test_current_catalog_generates_all_settings_and_valid_markdown(self):
+    root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+    shared_catalog = write_shared_catalog(GENERATOR.DEFAULT_CATALOG, root)
     result = GENERATOR.generate(
-      GENERATOR.DEFAULT_CATALOG,
+      shared_catalog,
       catalog_commit=COMMIT,
       generated_at=STAMP,
     )
-    params = json.loads(GENERATOR.DEFAULT_CATALOG.read_text(encoding="utf-8"))["params"]
-    expected_count = len(params)
-    self.assertEqual(len(result.generated_settings), expected_count)
-    self.assertCountEqual(result.index["settings"], [param["name"] for param in params])
-    self.assertIn("CarrotNaviOnroad", result.index["settings"])
+    self.assertEqual(len(result.generated_settings), 233)
     self.assertIn("TeslaAutoSpeedLimit", result.index["settings"])
     self.assertIn("TeslaAutoTurnSignals", result.index["settings"])
     self.assertIn("NNFF", result.index["settings"])
     self.assertIn("CommaPedalEnabled", result.index["settings"])
-    self.assertNotIn("AutoVehicleSwitch", result.index["settings"])
     self.assertIn("AutoBlinkerControl", result.index["settings"])
     self.assertNotIn("StopGoLongAssist", result.index["settings"])
     self.assertIn("ManualLaneChangeIndicator", result.index["settings"])
@@ -118,15 +120,15 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
                     "CarrotYouTubeLive", "CarrotYouTubeQuality", "CarrotYouTubeTimestamp",
                     "AtcPreLaneChange", "VehicleNaviAtcPreLaneChange"):
       self.assertNotIn(retired, result.index["settings"])
-    self.assertEqual(result.index["review"], {"current": 0, "needs_review": expected_count})
+    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 233})
     self.assertEqual(result.index["locales"], ["ko", "en", "zh"])
-    self.assertEqual(len(result.pages), (expected_count * 3) + 2)
+    self.assertEqual(len(result.pages), (233 * 3) + 2)
     setting_pages = {
       name: text
       for name, text in result.pages.items()
       if GENERATOR.GENERATED_PAGE_RE.fullmatch(name)
     }
-    self.assertEqual(len(setting_pages), expected_count * 3)
+    self.assertEqual(len(setting_pages), 233 * 3)
     self.assertTrue(all(text.count("<!-- CARROT:SETTING:BEGIN ") == 1 for text in setting_pages.values()))
     for name, text in result.pages.items():
       if name.endswith(".md"):
@@ -138,7 +140,7 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
           text,
         )
     catalog_settings, _leaves = GENERATOR.load_catalog(
-      GENERATOR.DEFAULT_CATALOG,
+      shared_catalog,
       ("ko", "en", "zh"),
     )
     settings_by_param = {setting.param: setting for setting in catalog_settings}
@@ -590,6 +592,18 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
           catalog_commit=COMMIT,
           generated_at=STAMP,
         )
+
+  def test_full_ioniq_catalog_includes_every_setting_and_translation(self):
+    params = json.loads(GENERATOR.DEFAULT_CATALOG.read_text(encoding="utf-8"))["params"]
+    result = GENERATOR.generate(GENERATOR.DEFAULT_CATALOG, catalog_commit=COMMIT, generated_at=STAMP)
+    self.assertCountEqual(result.index["settings"], [param["name"] for param in params])
+    self.assertIn("CarrotNaviOnroad", result.index["settings"])
+    self.assertEqual(len(result.generated_settings), len(params))
+    self.assertEqual(result.index["review"], {"current": 0, "needs_review": len(params)})
+    self.assertEqual(len(result.pages), len(params) * 3 + 2)
+    for item in result.index["settings"].values():
+      for locale in ("ko", "en", "zh"):
+        self.assertIn(item["locales"][locale]["page"], result.pages)
 
 
 if __name__ == "__main__":
