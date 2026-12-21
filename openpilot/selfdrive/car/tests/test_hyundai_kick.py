@@ -647,3 +647,86 @@ def test_gate_diagnostic_failure_does_not_change_admission(output):
     raise RuntimeError('test diagnostic failure')
   gate.event = fail
   assert not gate.update(True, 10.)
+
+
+@pytest.mark.parametrize('fault', [None, 'non_ne', 'remote', 'lane', 'wrong_origin', 'other_bus', 'stale', 'bad_crc', 'counter', 'timeout', 'handoff'])
+@pytest.mark.parametrize('direction', ['left', 'right'])
+def test_ne_recovery_bound_to_one_navigation_turn(source_output, fault, direction):
+  from opendbc.car.hyundai.spas import frame
+  gate, _, record, _, cs = source_output
+  gate.ioniq5_ne = fault != 'non_ne'
+  prime_contract(gate)
+  cs.standstill = False
+  hold_record(record, 10., direction=direction)
+  record['hold']['source'] = {'remote':'bluetooth', 'lane':'lane'}.get(fault, 'turn')
+  record.update(indicator_origin='lane' if fault == 'wrong_origin' else 'turn', turn_phase='approach')
+  assert gate.request(cs, 10., True, gate.update(True, 10.)) == (3 if direction == 'left' else 4)
+  if fault in ('non_ne', 'remote', 'lane', 'wrong_origin'):
+    assert gate.recovery_session(10.) is None
+    return
+  bus = gate.bus + int(fault == 'other_bus')
+  for i, raw in enumerate(('065003003201f4aa', '037f2822aaaaaaaa', '065001003201f4aa'), 1):
+    stamp = 10_000_000_000 + i * 10_000_000
+    gate.observe_driver([(stamp, [(0x7B9, bytes.fromhex(raw), bus)])], cs, stamp/1e9 + (.11 if fault == 'stale' else 0))
+  session = gate.recovery_session(10.03)
+  assert not session.stock_resumed
+  for address in SPAS:
+    packet = frame(address, 12 if fault == 'counter' else 10, None, gate.bus)
+    if fault == 'bad_crc':
+      packet = (address, bytes(len(packet.dat)), gate.bus)
+    gate.observe_driver([(10_040_000_000, [packet])], cs, 10.04)
+    gate.recovery_session(10.04)
+    if address == 0x165:
+      assert not session.stock_resumed
+  if fault == 'timeout':
+    gate.recovery_session(10.10)
+  if fault == 'handoff':
+    record['hold']['source'] = 'lane'
+    gate.recovery_session(10.04)
+  assert (session.stock_resumed and not session.invalid) == (fault is None)
+  record.update(stamp=10.11, hold=None)
+  assert not gate.request(cs, 10.11, True, True)
+  assert gate.recovery_session(10.11) is None
+
+
+@pytest.mark.parametrize('direction,side,mask', [('left', 3, 1), ('right', 4, 2)])
+@pytest.mark.parametrize('fault', [None, 'stale', 'phase', 'lane', 'origin', 'cancel', 'lever', 'opposite'])
+def test_ne_navigation_acknowledges_only_isolated_lamp(source_output, monkeypatch, tmp_path, direction, side, mask, fault):
+  gate, _, record, _, cs = source_output
+  monkeypatch.setattr(kick, 'RUNTIME', tmp_path)
+  gate.ioniq5_ne = True
+  prime_contract(gate)
+  hold_record(record, 10., direction=direction)
+  record['hold']['source'] = 'turn'
+  record.update(indicator_origin='turn', turn_phase='approach')
+  assert gate.request(cs, 10., True, gate.update(True, 10.)) == side
+  session = gate.recovery_session(10.)
+  assert session and not session.invalid
+  record.update(stamp=10.01, turn_phase='turning')
+  if fault == 'stale':
+    record['stamp'] = 9.
+  elif fault == 'phase':
+    record['turn_phase'] = 'completed'
+  elif fault == 'lane':
+    record['tbt_lane_request'] = record['hold']['id']
+  elif fault == 'origin':
+    record['indicator_origin'] = 'observation'
+  elif fault == 'cancel':
+    record['hold'] = None
+  elif fault == 'lever':
+    cs.blinkerLever = 1
+  elif fault == 'opposite':
+    cs.leftBlinker, cs.rightBlinker = side == 4, side == 3
+  gate.request(cs, 10.01, True, gate.update(True, 10.01))
+  current = gate.recovery_session(10.01)
+  if fault:
+    assert current is None or current.invalid
+    return
+  assert current is session and not current.invalid
+  model = NS(meta=NS(indicatorIsolationMask=3 ^ mask))
+  assert not gate.isolate(submitted(side), model, 10.01)
+  journal = kick.read_json(tmp_path / 'boundary-indicator.json', {})
+  assert journal['mask'] == mask
+  assert 'tbt_lane_request' not in journal and 'bluetooth_lane_request' not in journal
+  model.meta.indicatorIsolationMask = mask
+  assert gate.isolate(submitted(side), model, 10.02) == submitted(side)

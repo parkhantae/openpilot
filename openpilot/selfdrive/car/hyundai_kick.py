@@ -4,10 +4,10 @@ from openpilot.common.tbt_signal import lane_request
 from openpilot.common.runtime_diagnostics import PhaseTiming
 from openpilot.selfdrive.car.bluetooth_tap import BluetoothTap
 
-from opendbc.car.hyundai.values import HyundaiSafetyFlags, HyundaiExtFlags
+from opendbc.car.hyundai.values import CAR, HyundaiSafetyFlags, HyundaiExtFlags
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.stalks import CLASSIC_STALK, ALT_STALK, decode_stalk
-from opendbc.car.hyundai.spas import StockMonitor, SPAS
+from opendbc.car.hyundai.spas import ParkingSession, StockMonitor, SPAS
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json, RUNTIME
 from tools.jetlink.blink_owner import Owner  # noqa: TID251 -- shared physical output lease
 from tools.jetlink.blink_protocol import Process, fresh  # noqa: TID251 -- common indicator policy worker
@@ -25,6 +25,8 @@ class KickOutput:
     self.stalk_address = ALT_STALK if getattr(cp, 'extFlags', 0) & HyundaiExtFlags.CANFD_ALT_BLINKER_STALKS else CLASSIC_STALK
     self.contract = StockMonitor(self.bus)
     self.contract_admitted = False
+    self.ioniq5_ne = getattr(cp, 'carFingerprint', None) == CAR.HYUNDAI_IONIQ_5
+    self.parking_session = None
     self.next_update = self.last_journal = 0.
     self.direction = 0
     self.driver_stamp = self.driver_pressed_at = -1.
@@ -70,6 +72,11 @@ class KickOutput:
     if exclusive:
       for stamp, packets in frames:
         for address, data, bus in packets:
+          if address == 0x7B9 and bus == self.bus and self.parking_session is not None:
+            if 0 <= now - stamp / 1e9 < .1:
+              self.parking_session.observe(stamp, data)
+            else:
+              self.parking_session.invalid = True
           if address in SPAS and bus == self.bus:
             if 0 <= now - stamp / 1e9 < .1:
               self.contract.observe(address, bus, data, stamp / 1e9)
@@ -218,6 +225,7 @@ class KickOutput:
                      bluetooth_lane_started=self.bluetooth_tap.lane_started if self.bluetooth_tap else False,
                      bluetooth_lane_finished=self.bluetooth_tap.lane_finished if self.bluetooth_tap else False)
         self.request_id, self.request_side, self.accepted_id = None, 0, None
+        self.parking_session = None
         self.bluetooth_tap = None
     if valid_request and ident not in self.seen:
       # Consume rejected/expired requests too. Recovery requires a new policy edge.
@@ -229,6 +237,8 @@ class KickOutput:
                             record.get('tbt_lane_request') == ident else None)
         self.first_sent = None
         self.tapping = not isinstance(hold, dict)
+        if self.ioniq5_ne and self.navigation_turn(now):
+          self.parking_session = ParkingSession()
         # Only Events.read's validated explicit Bluetooth taps carry a device.
         # Autonomous observations and low-speed held turns must remain lamp-only.
         device = candidate.get('device')
@@ -237,6 +247,28 @@ class KickOutput:
           self.bluetooth_lane_id, self.bluetooth_lane_device = ident, device
           self.bluetooth_tap = BluetoothTap(now, side - 2, device, model)
     return self.request_side if healthy else 0
+
+  def navigation_turn(self, now):
+    # Only the active TurnJourney is an indication for a guided corner.
+    # Lane preparation, voice, observed turns and remote taps have separate ownership.
+    hold = self.record.get('hold')
+    return (self.ready and not self.tapping and self.record.get('ok') is True and fresh(self.record.get('stamp'), now, .2) and
+            isinstance(hold, dict) and hold.get('id') == self.request_id and hold.get('source') == 'turn' and
+            hold.get('direction') == ('left' if self.request_side == 3 else 'right') and
+            self.record.get('indicator_origin') == 'turn' and self.record.get('turn_phase') in ('approach', 'turning') and
+            self.record.get('tbt_lane_request') is None)
+
+  def recovery_session(self, now):
+    session = self.parking_session
+    if session is None or session.invalid:
+      return session
+    # Require uninterrupted, neutral stock traffic throughout the handoff.
+    if (not self.navigation_turn(now) or not self.contract.stock_ready(now) or self.contract.stock_direction != 0 or
+        any(now - s.stamp >= .05 for s in self.contract.stock.values())):
+      session.invalid = True
+    elif session.restored and not session.stock_resumed:
+      session.stock_resumed = all(s.stamp > session.restored / 1e9 for s in self.contract.stock.values())
+    return session
 
   def bluetooth_lane_live(self, now):
     devices = self.record.get('devices', [])

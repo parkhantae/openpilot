@@ -450,6 +450,7 @@ class Car:
           CS, kick_now, self.initialized_prev, self.CI.CC.kick_output_ready, clock=time.monotonic,
           model=model_v2 if kick_valid else None, lateral_active=CC.latActive)
         self.CI.CC.kick_request_id = self.kick_output.request_id
+        self.CI.CC.kick_parking_session = self.kick_output.recovery_session(time.monotonic())
         self.apply_timing.mark('apply_kick_request')
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos, model_v2, radar_state)
       self.apply_timing.mark('apply_ci')
