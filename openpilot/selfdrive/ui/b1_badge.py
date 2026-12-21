@@ -69,7 +69,7 @@ def draw_footer(rect, label, *, left=None, right=None):
                      font=font, align="left_top" if left is not None else "right_top", y_offset=0.0)
 
 
-def draw(rect, *, footer_right=None):
+def draw(rect, *, footer_right=None, top=None, right_margin=None):
   current = presentation()
   if current is None:
     return
@@ -83,6 +83,10 @@ def draw(rect, *, footer_right=None):
   width = size*8
   height = size*1.55
   x, y = rect.x + rect.width*.72 - width/2, rect.y + size*.55
+  if top is not None:
+    y = rect.y + top
+  if right_margin is not None:
+    x = rect.x + rect.width - right_margin - width
   rl.draw_rectangle_rounded(rl.Rectangle(x, y, width, height), .7, 8, rl.Color(10, 18, 25, 220))
   rl.draw_circle(int(x+size*.62), int(y+size*.77), size*.19, rl.Color(*rgb, 255))
   rl.draw_text_ex(font, label, rl.Vector2(x+size*1.05, y+size*.24), size, 0, rl.WHITE)

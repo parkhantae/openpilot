@@ -13,6 +13,7 @@ import pytest
 from openpilot.selfdrive.carrot.server.services.settings import (
   build_menu_categories,
   current_vehicle_brand,
+  current_vehicle_settings_context,
   filter_settings_catalog_for_brand,
   group_index,
   with_vehicle_gap_limits,
@@ -22,7 +23,7 @@ SETTINGS_PATH = Path(__file__).resolve().parents[3] / "carrot_settings.json"
 PARAMS_KEYS_PATH = Path(__file__).resolve().parents[4] / "common" / "params_keys.h"
 
 # Mirrors SETTING_DISPLAY_UNIT_TYPES / SETTING_CONTROL_KINDS in setting.js.
-KNOWN_DISPLAY_UNITS = {"raw", "speedKph", "distanceCm", "timeSec", "timeMs", "timeMin", "percent", "degree"}
+KNOWN_DISPLAY_UNITS = {"raw", "speedKph", "speedSelected", "distanceM", "distanceCm", "timeSec", "timeMs", "timeMin", "percent", "degree"}
 KNOWN_CONTROL_KINDS = {"toggle", "segmented", "select", "slider"}
 KNOWN_RISK_LEVELS = {"high", "medium"}
 
@@ -41,6 +42,65 @@ def params(settings):
 def test_the_catalogue_is_readable_and_populated(params):
   assert len(params) > 100
   assert all(isinstance(p.get("name"), str) and p["name"] for p in params)
+
+
+def test_localized_setting_summaries_and_related_controls(params):
+  by_name = {p["name"]: p for p in params}
+  for name, item in by_name.items():
+    for key in ("descr", "edescr", "cdescr"):
+      assert item[key].strip(), (name, key)
+    assert not any(word in item["descr"] for word in ("니다.", "세요.")), name
+    related = item.get("related", [])
+    assert isinstance(related, list) and len(related) == len(set(related)), name
+    assert all(target in by_name and target != name for target in related), name
+
+  atc = by_name["AutoTurnControl"]
+  distance = by_name["AutoTurnControlRightLaneChange"]
+  for key in ("descr", "edescr", "cdescr"):
+    assert [line.split(": ", 1)[0] for line in atc[key].splitlines()] == ["0", "1", "2", "3"]
+    assert all(value in distance[key] for value in ("500", "30"))
+  assert distance["name"] in atc["related"]
+  assert {"AutoBlinkerControl", "LaneChangeNeedTorque"} <= set(distance["related"])
+  assert all(term in distance["descr"] for term in ("0m", "500m", "30km/h", "안전 조건"))
+  manual = by_name["ManualLaneChangeIndicator"]
+  for key, side in (("descr", "우측"), ("edescr", "Right"), ("cdescr", "右侧")):
+    assert side in manual[key] and "2.5" in manual[key]
+  assert "AutoBlinkerControl" in manual["related"]
+
+
+def test_model_v_signal_trial_is_an_opt_in_speed_switch(settings):
+  from openpilot.selfdrive.carrot.server.services.params import filter_param_backup_values
+  _, by_name, _ = group_index(settings)
+  driving = next(c for c in build_menu_categories(settings, by_name) if c["id"] == "DRIVING")
+  speed = next(g for g in driving["groups"] if g["id"] == "SPEED")
+  traffic = next(s for s in speed["sections"] if s["id"] == "SPEED_TRAFFIC")
+  name = "ModelVSignalDecel"
+  item = by_name[name]
+  assert (item["control"], item["default"], item["risk"]) == ("toggle", 0, "high")
+  assert item["related"] == ["SignalAssistMode", "TrafficLightDetectMode"]
+  assert {name, *item["related"]} <= set(traffic["items"])
+  for prefix, warning, saved in (("", "폐쇄 코스", "직접 끌 때까지"), ("e", "Closed courses", "until switched off"), ("c", "封闭场地", "手动关闭")):
+    assert item[prefix + "title"] and all(s in item[prefix + "descr"] for s in (warning, saved, "openpilot", "2", "3"))
+  assert '{"ModelVSignalDecel", {PERSISTENT, BOOL, "0"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+  assert name not in filter_param_backup_values({name: 1})
+
+
+def test_tesla_switches_have_a_dedicated_browser_group(settings):
+  _, by_name, _ = group_index(settings)
+  categories = build_menu_categories(settings, by_name)
+  driving = next(category for category in categories if category["id"] == "DRIVING")
+  tesla = next(group for group in driving["groups"] if group["id"] == "TESLA")
+  expected = ["TeslaAutoTurnSignals", "TeslaCanTrafficStop", "TeslaManualLaneSignals",
+              "TeslaModelDesireSignals", "TeslaModelPathSignals", "TeslaAutoSpeedLimit"]
+  assert tesla["count"] == 6
+  assert tesla["sections"][0]["items"] == expected
+  for category in categories:
+    for group in category["groups"]:
+      if group["id"] != "TESLA":
+        assert not set(expected).intersection(name for section in group["sections"] for name in section["items"])
+  wheel = by_name["TeslaAutoSpeedLimit"]
+  assert (wheel["control"], wheel["default"], wheel["min"], wheel["max"]) == ("toggle", 0, 0, 1)
+  assert '{"TeslaAutoSpeedLimit", {PERSISTENT, BOOL, "0"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("maximum", (3, 4))
@@ -200,8 +260,8 @@ def test_automatic_driving_mode_exposes_manual_normal_and_eco_choices(params):
   by_name = {p["name"]: p for p in params}
   automatic = by_name["MyDrivingModeAuto"]
   assert (automatic["min"], automatic["max"], automatic["default"]) == (0, 2, 0)
-  assert "1:일반↔안전" in automatic["descr"]
-  assert "2:에코↔안전" in automatic["descr"]
+  assert "1: 일반 ↔ 안전" in automatic["descr"]
+  assert "2: 에코 ↔ 안전" in automatic["descr"]
 
 
 def test_longitudinal_comfort_settings_use_driver_facing_language(params):
@@ -222,7 +282,7 @@ def test_longitudinal_comfort_settings_use_driver_facing_language(params):
 
   lane_change = by_name["DynamicTFollowLC"]
   assert lane_change["default"] == 100
-  assert "100은 추가 완화 없음" in lane_change["descr"]
+  assert "100: 추가 완화 없음" in lane_change["descr"]
 
   driving_mode = by_name["MyDrivingMode"]
   assert "ComfortBrake" not in driving_mode["descr"]
@@ -246,7 +306,7 @@ def test_longitudinal_pid_defaults_match_registry(params):
     assert by_name[name]["hidden_brands"] == ["hyundai", "toyota"]
     assert "Toyota/Lexus" in by_name[name]["edescr"]
     assert "현대·기아·제네시스" in by_name[name]["descr"]
-    assert "hidden and ignored" in by_name[name]["edescr"]
+    assert "hidden and ignored" in by_name[name]["edescr"].lower()
 
   params_keys = PARAMS_KEYS_PATH.read_text(encoding="utf-8")
   for name, default in (
@@ -318,6 +378,89 @@ def test_vehicle_brand_does_not_hide_settings_for_other_car_name():
   assert current_vehicle_brand(FakeParams()) == ""
 
 
+@pytest.mark.parametrize("fingerprint,pedal,longitudinal,expected", [
+  ("KIA_RAY_EV", True, True, True),
+  ("KIA_RAY_EV", False, True, False),
+  ("KIA_RAY_EV", True, False, False),
+  ("HYUNDAI_CASPER_EV", True, True, False),
+])
+def test_ray_pedal_catalog_uses_identified_capability(settings, fingerprint, pedal, longitudinal, expected):
+  from openpilot.cereal import car
+  from opendbc.car.hyundai.values import HyundaiFlags
+  cp = car.CarParams.new_message(brand="hyundai", carFingerprint=fingerprint,
+                                openpilotLongitudinalControl=longitudinal)
+  cp.flags = int(HyundaiFlags.CC_ONLY_CAR | (HyundaiFlags.PEDAL_INTERCEPTOR if pedal else 0))
+  class FakeParams:
+    def get(self, name):
+      return {"CarParamsPersistent": cp.to_bytes(), "CarName": fingerprint,
+              "CommaPedalEnabled": b"1"}.get(name)
+  brand, active_pedal = current_vehicle_settings_context(FakeParams())
+  assert (brand, active_pedal) == ("hyundai", expected)
+  groups, by_name, groups_list = group_index(settings)
+  categories = build_menu_categories(settings, by_name)
+  filtered, counts, menu, hidden = filter_settings_catalog_for_brand(
+    groups, groups_list, categories, brand, ray_pedal_control=active_pedal)
+  tuning = {"LongTuningKpV", "LongTuningKiV", "LongTuningKf"}
+  visible = {item["name"] for items in filtered.values() for item in items}
+  menu_names = {name for category in menu for group in category["groups"]
+                for section in group["sections"] for name in section["items"]}
+  assert (tuning <= visible) == expected
+  assert (tuning <= menu_names) == expected
+  assert tuning <= {item["name"] for items in groups.values() for item in items}
+  assert all(group["count"] == sum(not item.get("detail_parent") and not item.get("search_only")
+                                  for item in filtered[group["group"]]) for group in counts)
+  assert hidden == (set() if expected else tuning)
+
+
+@pytest.mark.parametrize("car_params", [None, b"invalid"])
+def test_pending_pedal_toggle_alone_keeps_fixed_brand_catalog(car_params):
+  class FakeParams:
+    def get(self, name):
+      return {"CarParamsPersistent": car_params, "CarName": "KIA_RAY_EV", "CommaPedalEnabled": b"1"}.get(name)
+  assert current_vehicle_settings_context(FakeParams()) == ("hyundai", False)
+
+
+def test_settings_catalog_and_snapshot_follow_ray_capability_changes(monkeypatch, settings):
+  import importlib.util
+  import sys
+  import types
+  # Load the real settings feature independently of unrelated device/IPC routes.
+  package = "openpilot.selfdrive.carrot.server.features"
+  directory = Path(__file__).resolve().parents[1] / "features"
+  namespace = types.ModuleType(package)
+  namespace.__path__ = [str(directory)]
+  monkeypatch.setitem(sys.modules, package, namespace)
+  spec = importlib.util.spec_from_file_location(package + ".settings", directory / "settings.py")
+  feature = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(feature)
+  groups, by_name, groups_list = group_index(settings)
+  parts = settings, groups, by_name, groups_list
+  monkeypatch.setattr(feature, "get_settings_cached", lambda: parts)
+  monkeypatch.setitem(feature.settings_cache, "categories", build_menu_categories(settings, by_name))
+  monkeypatch.setattr(feature, "HAS_PARAMS", False)
+  for name, result in (
+    ("get_ssh_key_status", {}), ("read_setting_favorites", {"favorites": ["LongTuningKiV"]}),
+    ("read_setting_profiles", {}), ("read_popular_values_memory", {}), ("read_setting_unit_index", {}),
+    ("get_device_network_snapshot", {}), ("get_device_setting_group_names", []),
+  ):
+    monkeypatch.setattr(feature, name, lambda result=result: result)
+  monkeypatch.setattr(feature, "get_device_setting_values", lambda status: {})
+  monkeypatch.setattr(feature, "observe_param_values", lambda values: None)
+  monkeypatch.setattr(feature, "get_param_values", lambda names, defaults: {
+    name: 50 if name == "LongTuningKiV" else defaults[name] for name in names})
+  tuning = {"LongTuningKpV", "LongTuningKiV", "LongTuningKf"}
+  for active in (True, False, True):
+    monkeypatch.setattr(feature, "current_vehicle_settings_context", lambda active=active: ("hyundai", active))
+    catalog = feature._settings_catalog_payload()
+    snapshot = feature._settings_snapshot_payload()
+    visible = {item["name"] for items in catalog["items_by_group"].values() for item in items}
+    assert (tuning <= visible) == active
+    assert (tuning <= snapshot["values"].keys()) == active
+    assert snapshot["favorites"] == (["LongTuningKiV"] if active else [])
+    if active:
+      assert snapshot["values"]["LongTuningKiV"] == 50
+
+
 def test_c3x_lite_hardware_setting_is_exposed(settings, params):
   by_name = {p["name"]: p for p in params}
   c3x_lite = by_name["HardwareC3xLite"]
@@ -334,7 +477,7 @@ def test_comma_pedal_toggle_is_default_off_and_under_device_hardware(settings, p
   by_name = {p["name"]: p for p in params}
   pedal = by_name["CommaPedalEnabled"]
   assert pedal["title"] == "Comma Pedal사용"
-  assert pedal["descr"].startswith("ACC 미 장착 차량에서 Comma Pedal 장치를 통한 종방향 제어를 허용합니다.")
+  assert pedal["descr"].startswith("ACC 미장착 차량(CC_ONLY_CAR)에서 Comma Pedal로 가감속을 제어함.")
   for key in ("descr", "edescr", "cdescr"):
     assert "CC_ONLY_CAR" in pedal[key] and "Cruise ready" in pedal[key]
     assert "HardwareC3xLite" not in pedal[key]
@@ -398,6 +541,48 @@ def test_driver_monitoring_setting_is_default_on_search_only_and_session_state_i
   assert '{"DriverMonitoringSessionDisabled", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}}' in params_keys
 
 
+def test_atc_is_directly_accessible_and_stock_settings_source_is_first(settings):
+  _, by_name, _ = group_index(settings)
+  categories = build_menu_categories(settings, by_name)
+  driving = next(category for category in categories if category["id"] == "DRIVING")
+  [card] = [group for group in driving["groups"] if group["id"] == "VNAVI"]
+  assert [section["id"] for section in card["sections"]] == ["VNAVI_CAMERA", "VNAVI_CURVE"]
+  atc = categories[0]
+  assert atc["id"] == "ATC"
+  general, stock = atc["groups"]
+  assert [group["id"] for group in atc["groups"]] == ["ATC_GENERAL", "ATC_VNAVI"]
+  master, tbt = stock["sections"]
+  assert [section["id"] for section in stock["sections"]] == ["VNAVI_SETTINGS", "VNAVI_TBT"]
+  assert master["items"] == ["VehicleNaviAtcSeparateSettings"]
+  assert by_name[master["items"][0]]["default"] == 0
+  assert "VehicleNaviAtcPreLaneChange" not in by_name
+  assert "AtcPreLaneChange" not in by_name
+  assert "VehicleNaviAtcPreLaneChange" not in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+  assert "AtcPreLaneChange" not in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+
+  names = [name for group in (card, stock) for section in group["sections"] for name in section["items"]]
+  assert len(names) == len(set(names))
+  assert set(names) == {name for name in by_name if name == "UseHiPass" or name.startswith(("VehicleNavi", "VehicleSpeedCamera"))}
+  elsewhere = {name for category in categories for group in category["groups"] if group is not card and group is not stock
+               for section in group["sections"] for name in section["items"]}
+  assert not elsewhere.intersection(names)
+  steering = next(group for group in driving["groups"] if group["id"] == "STEER")
+  lane_change = next(section for section in steering["sections"] if section["id"] == "STEER_LANECHANGE")
+  assert lane_change["items"] == ["LaneChangeNeedTorque", "LaneChangeDelay", "LaneChangeBsd", "LaneLineCheck"]
+  assert set(general["sections"][0]["items"]) == {
+    "AutoTurnControl", "AutoTurnControlRightLaneChange", "AutoTurnControlSpeedTurn", "AutoTurnControlTurnEnd",
+    "AutoTurnMapChange",
+  }
+  assert by_name["AutoTurnControlRightLaneChange"]["detail_parent"] == "AutoTurnControl"
+  assert (general["count"], stock["count"]) == (4, 9)
+  assert "UseHiPass" in tbt["items"]
+  assert "UseHiPass" not in lane_change["items"]
+  assert by_name["UseHiPass"]["default"] == 0
+  assert by_name["UseHiPass"]["control"] == "toggle"
+  assert '{"UseHiPass", {PERSISTENT, BOOL, "0"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+  assert "AutoTurnControlRightLaneChange" in elsewhere
+
+
 def test_vehicle_navi_can_control_exposes_route_filter_modes(settings, params):
   by_name = {p["name"]: p for p in params}
   control = by_name["VehicleNaviCanControl"]
@@ -406,11 +591,11 @@ def test_vehicle_navi_can_control_exposes_route_filter_modes(settings, params):
   assert all(len(control["options"][locale]) == 4 for locale in ("ko", "en", "zh"))
   assert control["risk"] == "high"
   assert "calculated route" in control["edescr"]
-  assert "VehicleSpeedCameraControlMode" in control["edescr"]
+  assert "VehicleSpeedCameraControlMode" in control["related"]
 
   driving = next(category for category in settings["menu"] if category["id"] == "DRIVING")
-  speed = next(group for group in driving["groups"] if group["id"] == "SPEED")
-  camera = next(group for group in speed["groups"] if group["id"] == "SPEED_CAMERA")
+  vnavi = next(group for group in driving["groups"] if group["id"] == "VNAVI")
+  camera = next(group for group in vnavi["groups"] if group["id"] == "VNAVI_CAMERA")
   assert "VehicleNaviCanControl" in camera["params"]
 
   params_keys = PARAMS_KEYS_PATH.read_text(encoding="utf-8")
@@ -439,12 +624,12 @@ def test_vehicle_navi_school_zone_control_is_opt_in(settings, params):
   assert (control["min"], control["max"], control["default"]) == (0, 1, 0)
   assert control["control"] == "toggle"
   assert control["risk"] == "high"
-  assert "PV5에서는 아직 동작하지 않습니다" in control["descr"]
-  assert "not yet supported on the PV5" in control["edescr"]
+  assert "PV5 미지원" in control["descr"]
+  assert "Not yet supported on the PV5" in control["edescr"]
 
   driving = next(category for category in settings["menu"] if category["id"] == "DRIVING")
-  speed = next(group for group in driving["groups"] if group["id"] == "SPEED")
-  camera = next(group for group in speed["groups"] if group["id"] == "SPEED_CAMERA")
+  vnavi = next(group for group in driving["groups"] if group["id"] == "VNAVI")
+  camera = next(group for group in vnavi["groups"] if group["id"] == "VNAVI_CAMERA")
   assert "VehicleNaviSchoolZoneControl" in camera["params"]
 
   params_keys = PARAMS_KEYS_PATH.read_text(encoding="utf-8")
@@ -470,8 +655,8 @@ def test_speedcam_decel_cancel_and_section_average_settings_are_opt_in(settings,
                           "VehicleNaviDecelCancelEarlyWarning"))
 
   driving = next(category for category in settings["menu"] if category["id"] == "DRIVING")
-  speed = next(group for group in driving["groups"] if group["id"] == "SPEED")
-  camera = next(group for group in speed["groups"] if group["id"] == "SPEED_CAMERA")
+  vnavi = next(group for group in driving["groups"] if group["id"] == "VNAVI")
+  camera = next(group for group in vnavi["groups"] if group["id"] == "VNAVI_CAMERA")
   params_keys = PARAMS_KEYS_PATH.read_text(encoding="utf-8")
   for name, default in defaults.items():
     assert name in camera["params"]
@@ -481,13 +666,36 @@ def test_speedcam_decel_cancel_and_section_average_settings_are_opt_in(settings,
     assert removed not in params_keys
 
 
-def test_vehicle_navi_curve_control_settings_are_removed(settings):
+def test_vehicle_navi_curve_control_settings_present(settings):
   driving = next(category for category in settings["menu"] if category["id"] == "DRIVING")
-  speed = next(group for group in driving["groups"] if group["id"] == "SPEED")
-  curve = next(group for group in speed["groups"] if group["id"] == "SPEED_CURVE")
-  assert not any(name.startswith("VehicleNaviCurve") for name in curve["params"])
+  vnavi = next(group for group in driving["groups"] if group["id"] == "VNAVI")
+  curve = next(group for group in vnavi["groups"] if group["id"] == "VNAVI_CURVE")
+  expected = [
+    "VehicleNaviCurveControl",
+    "VehicleNaviCurveMppControl",
+    "VehicleNaviRampCurveControl",
+    "VehicleNaviCurveSpeedFactor",
+    "VehicleNaviCurveCtrlEnd",
+    "VehicleNaviJunctionAssist",
+  ]
+  for name in expected:
+    assert name in curve["params"]
   params_keys = PARAMS_KEYS_PATH.read_text(encoding="utf-8")
-  assert "VehicleNaviCurve" not in params_keys
+  for name in expected:
+    assert name in params_keys
+
+
+def test_vehicle_navi_route_drive_setting_defaults_off(settings, params):
+  by_name = {p["name"]: p for p in params}
+  atc = by_name["VehicleNaviRouteDrive"]
+  assert (atc["control"], atc["min"], atc["max"], atc["default"]) == ("toggle", 0, 1, 0)
+  category = next(category for category in settings["menu"] if category["id"] == "ATC")
+  vnavi = next(group for group in category["groups"] if group["id"] == "ATC_VNAVI")
+  tbt = next(group for group in vnavi["groups"] if group["id"] == "VNAVI_TBT")
+  assert "VehicleNaviRouteDrive" in tbt["params"]
+  params_keys = PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+  assert '{"VehicleNaviRouteDrive", {PERSISTENT, BOOL, "0"}}' in params_keys
+  assert params_keys.count('{"VehicleNaviRouteDrive",') == 1
 
 
 def test_tpms_position_setting_matches_device_support(params):
@@ -510,7 +718,7 @@ def test_external_hud_brightness_and_orientation_use_catalog_controls(settings, 
   orientation = by_name["ClusterHudOrientation"]
   assert (orientation["min"], orientation["max"], orientation["default"]) == (0, 3, 0)
   assert orientation["control"] == "select"
-  assert orientation["descr"].endswith("0: 0도\n1: X\n2: 180도\n3: X")
+  assert orientation["descr"].endswith("0: 0도\n1: 미지원\n2: 180도\n3: 미지원")
   assert orientation["options"]["en"] == [
     "0 degrees",
     "Unsupported",
@@ -721,3 +929,17 @@ def test_declared_nonzero_min_and_zero_labels_are_well_formed(params):
       assert item['min'] == item['default'] == 0
       assert 0 < item['nonzero_min'] <= item['max']
       assert set(item['zero_label']) == {'ko', 'en', 'zh'}
+
+
+def test_carrot_cruise_mode(params):
+  assert all(p['name'] != 'CarrotParallaxV4' for p in params)
+  item = next(p for p in params if p['name'] == 'CarrotCruiseMode')
+  assert (item['min'], item['default'], item['max'], item['unit']) == (0, 0, 3, 1)
+  assert item['related'] == ['LfaButtonMode', 'CarrotCruiseDecel', 'CarrotCruiseAtcDecel']
+  button = next(p for p in params if p['name'] == 'LfaButtonMode')
+  assert 'CarrotCruiseMode' in button['related']
+  assert '일반 크루즈는 별도' in item['descr'] and '일반 크루즈는 별도' in button['descr']
+  assert '부팅 시 꺼짐' in item['descr'] and '회색' in item['descr'] and '녹색' in item['descr']
+  for key in ('descr', 'edescr', 'cdescr'):
+    assert [line[:2] for line in item[key].splitlines()[1:5]] == ['0:', '1:', '2:', '3:']
+    assert 'Jetson' in item[key] and 'Parallax' in item[key] and 'Carrot' in item[key]

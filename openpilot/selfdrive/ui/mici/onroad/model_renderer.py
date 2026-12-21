@@ -193,6 +193,8 @@ class ModelRenderer(Widget):
       self._draw_lead_indicator()
     if ui_state.show_radar_info > 0:
       self._draw_radar_info()
+    from openpilot.selfdrive.ui.stop_object import draw_stop_object
+    draw_stop_object(self, sm, started_frame=ui_state.started_frame)
       
   def _update_raw_points(self, model):
     """Update raw 3D points from model data"""
@@ -206,6 +208,9 @@ class ModelRenderer(Widget):
 
     self._lane_line_probs = np.array(model.laneLineProbs, dtype=np.float32)
     self._road_edge_stds = np.array(model.roadEdgeStds, dtype=np.float32)
+    if getattr(model, 'parallaxHead', '') in ('V4.0.7', 'V4.1.0', 'V4.1.1', 'V4.1.2', 'V4.2.0'):
+      from openpilot.selfdrive.ui.parallax_scene import apply_scene
+      apply_scene(self, model.parallaxScene)
     self._acceleration_x = np.array(model.acceleration.x, dtype=np.float32)
 
   def _update_leads(self, radar_state, path_x_array):

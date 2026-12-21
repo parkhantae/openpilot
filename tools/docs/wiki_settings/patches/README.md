@@ -42,6 +42,19 @@ setting, one bounded SET press, planner/lead/navigation vetoes and stale GAP
 memory rebasing. Standby auto SET remains separate. This patch does not publish
 to the upstream Wiki.
 
+
+## P/R-only cluster screens
+
+`cluster-gear-screens.patch` contains only the KO/EN `ClusterHudScreenMode`
+manual regions for `thftgr/carrot-wip-cluster`. It applies to empty manual
+regions generated from this branch's catalog; reconcile existing manual text
+when integrating elsewhere. The clean driving layout and device-screen sleep
+changes are excluded. This patch is local and has not been published. It uses
+zero context lines; check/apply it with `git apply --unidiff-zero`.
+
+Follow the [authoring guide](../AUTHORING_GUIDE.md), regenerate with the staged
+pages as `--wiki-dir`, and validate before any later publication.
+
 ## Bosch passive reception
 
 `bosch-passive-reception.patch` changes only the Korean and English

@@ -46,6 +46,7 @@ def screen():
   view._plot_mode = 0
   view._show_carrot_navi_map = False
   view._carrot_navi_map.render.return_value = False
+  view._side_shown = False
   view._alert_renderer.will_render.return_value = (None, False)
   view._render_diagnostics = Mock()
   view._render_diagnostics.values = {}

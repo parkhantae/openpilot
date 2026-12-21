@@ -10,7 +10,6 @@ def is_volkswagen_meb(CP) -> bool:
   # VW MEB(ID.4/ID.5) 판별 단일 소스. 플랫폼 플래그 기반이라 향후 다른 VW angle 제어
   # 차종이 추가되어도 MEB 전용 경로(곡률 폐루프, 리드선택, FCW 게이트)가 오활성되지 않음.
   return CP.brand == "volkswagen" and bool(CP.flags & VolkswagenFlags.MEB)
-import numpy as np
 
 MIN_SPEED = 1.0
 CONTROL_N = 17
@@ -99,6 +98,24 @@ def clamp(val, min_val, max_val):
 def smooth_value(val, prev_val, tau, dt=DT_MDL):
   alpha = 1 - np.exp(-dt/tau) if tau > 0 else 1
   return alpha * val + (1 - alpha) * prev_val
+
+
+# Laneless curvature smoothing: keep the baseline 0.10 s above 30 km/h and during real turns,
+# while adding gentle low-speed damping on straight/mild-curvature driving below 30 km/h where
+# 1/v^2 amplifies Jetson/big-model action noise into visible left-right steering wobble.
+LANELESS_CURVATURE_SMOOTH_TAU = 0.10
+LANELESS_LOW_SPEED_SMOOTH_EXTRA_TAU = 0.16
+LANELESS_LOW_SPEED_SMOOTH_BP_MS = (3.0, 30.0 / 3.6)  # ~11..30 km/h
+LANELESS_LOW_SPEED_CURV_BP = (0.006, 0.015)          # 1/m (R ~ 167..67 m): full damping straight, 0 on turns
+
+
+def laneless_curvature_smooth_tau(v_ego: float, target_curvature: float, prev_curvature: float) -> float:
+  speed_weight = float(np.interp(v_ego, LANELESS_LOW_SPEED_SMOOTH_BP_MS, [1.0, 0.0]))
+  if speed_weight <= 0.0:
+    return LANELESS_CURVATURE_SMOOTH_TAU
+  curv_mag = max(abs(float(target_curvature)), abs(float(prev_curvature)))
+  straight_weight = float(np.interp(curv_mag, LANELESS_LOW_SPEED_CURV_BP, [1.0, 0.0]))
+  return LANELESS_CURVATURE_SMOOTH_TAU + LANELESS_LOW_SPEED_SMOOTH_EXTRA_TAU * speed_weight * straight_weight
 
 def clip_curvature(v_ego, prev_curvature, new_curvature, roll):
   # This function respects ISO lateral jerk and acceleration limits + a max curvature

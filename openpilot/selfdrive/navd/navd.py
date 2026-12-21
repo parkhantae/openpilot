@@ -53,6 +53,7 @@ class RouteEngine:
     self.pm = pm
 
     self.params = Params()
+    self.params_memory = Params('/dev/shm/params')
 
     # Get last gps position from params
     self.last_position,_ = coordinate_from_param("LastGPSPosition", self.params)
@@ -83,14 +84,39 @@ class RouteEngine:
     self.pending_token = None
     self.resend_at = time.monotonic() + 5.
 
+  def destination_from_params(self):
+    # Geocoding API results requested with permanent=false are valid only for
+    # the current session. Prefer the session-scoped destination, while
+    # retaining persistent NavDestination for non-geocoding callers.
+    if self.params_memory.get('NavDestinationTemporary'):
+      return coordinate_from_param('NavDestinationTemporary', self.params_memory)
+    return coordinate_from_param('NavDestination', self.params)
+
   def refresh_token(self):
-    token = os.environ.get("MAPBOX_TOKEN") or self.params.get("MapboxPublicKey") or ""
-    if isinstance(token, bytes):
-      token = token.decode('utf-8')
+    raw_token = os.environ.get("MAPBOX_TOKEN", "").strip() or self.params.get("MapboxPublicKey") or ""
+    if isinstance(raw_token, bytes):
+      raw_token = raw_token.decode('utf-8', errors='ignore')
+    token = raw_token.strip()
     if token != self.mapbox_token:
       self.mapbox_token = token
       self.clear_route()
       self.reset_recompute_limits()
+
+  def _external_nav_active(self):
+    if (self.sm.alive.get('carrotNavi', False) and self.sm.valid.get('carrotNavi', False) and
+        getattr(self.sm['carrotNavi'], 'connected', False)):
+      return True
+    if self.sm.valid.get('carrotMan', False) and self.sm.alive.get('carrotMan', False):
+      cm = self.sm['carrotMan']
+      if hasattr(cm, 'externalRouteActive'):
+        return bool(cm.externalRouteActive)
+      if getattr(cm, 'remote', ''):
+        return True
+      if cm.activeCarrot in (1, 2, 3):
+        return True
+      if cm.activeCarrot > 0 and not getattr(cm, 'vehicleNaviAvailable', False):
+        return True
+    return False
 
   def update(self):
     self.sm.update(0)
@@ -110,7 +136,7 @@ class RouteEngine:
       self.send_route()
       self.resend_at = time.monotonic() + 5.
     self.poll_route()
-    if self.sm.valid['carrotMan'] and self.sm.alive['carrotMan'] and self.sm['carrotMan'].activeCarrot > 0:
+    if self._external_nav_active():
       self.was_external = True
       self.pm.send('navInstruction', messaging.new_message('navInstruction', valid=False))
       return
@@ -140,9 +166,10 @@ class RouteEngine:
     if self.last_position is None or not self.mapbox_token:
       return
 
-    new_destination, place_name = coordinate_from_param("NavDestination", self.params)
+    new_destination, place_name = self.destination_from_params()
     if place_name == 'External Navi':
       self.params.remove('NavDestination')
+      self.params_memory.remove('NavDestinationTemporary')
       new_destination = None
     if new_destination is None:
       self.clear_route()
@@ -216,7 +243,7 @@ class RouteEngine:
       return
     response = self.pending.result()
     self.pending = None
-    destination, _ = coordinate_from_param('NavDestination', self.params)
+    destination, _ = self.destination_from_params()
     if (destination != self.pending_destination or self.mapbox_token != self.pending_token
         or (self.params.get('NavDestinationWaypoints') or '') != self.pending_waypoints):
       return
@@ -362,6 +389,7 @@ class RouteEngine:
         dist = self.nav_destination.distance_to(self.last_position)
         if dist > REROUTE_DISTANCE:
           self.params.remove("NavDestination")
+          self.params_memory.remove('NavDestinationTemporary')
           self.clear_route()
 
   def send_route(self):
@@ -424,7 +452,7 @@ class RouteEngine:
 
 def main():
   pm = messaging.PubMaster(['navInstruction', 'navRouteNavd'])
-  sm = messaging.SubMaster(['managerState', 'carrotMan', 'gpsLocation', 'gpsLocationExternal', 'carState'])
+  sm = messaging.SubMaster(['managerState', 'carrotMan', 'carrotNavi', 'gpsLocation', 'gpsLocationExternal', 'carState'])
 
   rk = Ratekeeper(1.0)
   route_engine = RouteEngine(sm, pm)

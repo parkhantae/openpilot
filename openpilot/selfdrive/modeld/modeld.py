@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+from functools import partial
 os.environ['GMMU'] = '0' # for usbgpu fast loading, noop for qcom
 from tinygrad.tensor import Tensor
 import time
@@ -22,6 +23,7 @@ from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.desire_lib.boundary_observer import BoundaryObserver
+from openpilot.selfdrive.controls.lib.desire_lib.tesla_turn import turn_signal_context
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, smooth_value, get_curvature_from_plan, supports_low_speed_torque_response
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.compile_modeld import make_input_queues, WARP_INPUTS, POLICY_INPUTS
@@ -29,6 +31,7 @@ from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_drivi
 from openpilot.common.file_chunker import open_file_chunked
 from openpilot.selfdrive.modeld.camera_sync import FrameMeta
 from openpilot.selfdrive.modeld.camera_gap import CameraGapTrace
+from openpilot.selfdrive.modeld.parallax import policy as parallax
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 from openpilot.selfdrive.navigation.map_client import MapInput
 from openpilot.selfdrive.modeld.signal_shadow import ShadowClient
@@ -347,8 +350,9 @@ def main(demo=False):
   # A standby model must not spawn a separate experimental ONNX observer that
   # receives no live samples. Keep standby inference/warmup and fallback intact;
   # optional comparison remains available when internal inference starts active.
-  small_model = ModelState(vipc_client_main.width, vipc_client_main.height, False,
-                           enable_shadow=not usbgpu_model_loaded) if model is None or USBGPU else None
+  from openpilot.selfdrive.modeld.internal_model import load as load_internal
+  small_model = load_internal(vipc_client_main.width, vipc_client_main.height, ModelState,
+                              enable_shadow=not usbgpu_model_loaded) if model is None or USBGPU else None
   if usbgpu_model_loaded:
     from openpilot.selfdrive.modeld.internal_model_warmup import warm_internal_model_from_camera
     warm_internal_model_from_camera(small_model, vipc_client_main)
@@ -386,7 +390,15 @@ def main(demo=False):
 
   # messaging
   pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry"])
-  sm = SubMaster(["deviceState", "carState", "roadCameraState", "liveCalibration", "driverMonitoringState", "carControl", "selfdriveState", "liveDelay", "carrotMan", "radarState", "navInstructionCarrot", "navRoute"])
+  parallax_enabled = parallax.prepare(cloudlog)
+  if parallax_enabled:
+    from openpilot.selfdrive.modeld.parallax.sensors import Sensors
+    from openpilot.selfdrive.modeld.lane_assist import LaneAssist
+    px_sensors = Sensors(messaging, cloudlog)
+    lane_assist = LaneAssist()
+  extra_services = ["controlsState"] if parallax_enabled else []
+  sm = SubMaster(["deviceState", "carState", "roadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
+                  "selfdriveState", "livePose", "liveDelay", "carrotMan", "radarState", "navInstructionCarrot", "navRoute", *extra_services])
 
   publish_state = PublishState()
   params = Params()
@@ -399,7 +411,7 @@ def main(demo=False):
 
   model_transform_main = np.zeros((3, 3), dtype=np.float32)
   model_transform_extra = np.zeros((3, 3), dtype=np.float32)
-  live_calib_seen = False
+  live_calib_seen = calib_done = False
   buf_main, buf_extra = None, None
   meta_main = FrameMeta()
   meta_extra = FrameMeta()
@@ -418,10 +430,16 @@ def main(demo=False):
   prev_action = log.ModelDataV2.Action()
 
   from opendbc.car.tesla.values import TeslaFlags
-  DH = DesireHelper(tesla_auto_signals=CP.brand == "tesla" and bool(CP.flags & TeslaFlags.AUTO_TURN_SIGNALS),
-                    boundary_indicator_supported=CP.carFingerprint == 'HYUNDAI_IONIQ_5_PE',
+  from opendbc.car.hyundai.values import HyundaiSafetyFlags
+  from openpilot.selfdrive.car.voice_indicator import native_indicator
+  DH = DesireHelper(fingerprint=CP.carFingerprint, native_voice_signal=native_indicator(CP) is not None,
+                    tesla_auto_signals=CP.brand == "tesla" and bool(CP.flags & TeslaFlags.AUTO_TURN_SIGNALS),
+                    boundary_indicator_supported=not CP.passive,
                     turn_completion_guard=supports_low_speed_torque_response(CP),
-                    blinker_lever_supported=CP.carFingerprint != 'HYUNDAI_PORTER_II_EV')
+                    blinker_lever_supported=CP.carFingerprint != 'HYUNDAI_PORTER_II_EV',
+                    # the same gate as carcontroller.blinker_control: the flag interface.py sets for a Kick-capable car
+                    kick_supported=CP.brand == 'hyundai' and not CP.passive and
+                                   HyundaiSafetyFlags.kick_enabled(CP))
   boundary_observer = BoundaryObserver(cloudlog.event) if DH.boundary_indicator_supported else None
   nav_input = MapInput()
 
@@ -516,6 +534,19 @@ def main(demo=False):
     inputs.update(nav_input.update(model, sm, v_ego))
 
     inference_started = time.monotonic()
+    if parallax_enabled:
+      px_mode = params.get_int('CarrotCruiseMode')
+      px_calibrated = use_extra_client and calib_done and not prepare_only
+      if hasattr(model, 'parallax_input'):
+        model.noo_motion = None
+        if parallax.valid_input(1, sm, meta_main, meta_extra, px_calibrated, inference_started):
+          model.noo_motion = (meta_main.frame_id, meta_main.timestamp_eof, parallax.motion_speed(sm['carState']),
+                              sm['controlsState'].curvature)
+        sample = parallax.request(px_mode, sm, meta_main, meta_extra, px_calibrated, inference_started)
+        audio = px_sensors.read_audio(active=sample is not None, defer=getattr(model, 'active', False))
+        model.parallax_input = None
+        if sample is not None:
+          model.parallax_input = partial(px_sensors.prepare, sample, buf_extra, dc.ecam.intrinsics, device_from_calib_euler, audio)
     mt1 = time.perf_counter()
     camera_age_at_run_ms = (inference_started - meta_main.timestamp_eof * 1e-9) * 1000
     inference_cpu_start = time.thread_time()
@@ -574,6 +605,25 @@ def main(demo=False):
 
       action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego, lat_smooth_seconds_dynamic, vEgoStopping,
                                      car_fingerprint=CP.carFingerprint)
+      if parallax_enabled:
+        parallax.publish(model_output, action, px_mode, sm, meta_main, meta_extra, px_calibrated, inference_started)
+        corrections = model_output.pop('_noo', None)
+        if corrections is not None:
+          base, steering, actual = corrections
+          if base is not None:
+            action.desiredCurvature = base
+          if steering is not None and actual == 2 and action.parallaxMode:
+            action.parallaxCurvature = steering
+        lane_assist.apply(action, model_output, sm, meta_main.frame_id,
+                          DH.lane_change_state != log.LaneChangeState.off, time.monotonic())
+        if action.parallaxMode:
+          scene = model_output.pop('_parallax_scene', None)
+          modelv2_send.modelV2.parallaxHead = 'V4.2.0'
+          if scene is not None:
+            from openpilot.selfdrive.modeld.parallax.scene import publish_scene
+            publish_scene(modelv2_send.modelV2, scene)
+        else:
+          model_output.pop('_parallax_scene', None)
       prev_action = action
       fill_model_msg(modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,
@@ -587,17 +637,38 @@ def main(demo=False):
       indicator_valid = modelv2_send.valid and all(
         sm.valid[k] and sm.alive[k] and 0 <= indicator_now-sm.recv_time[k] < .35
         for k in ('carState', 'carControl'))
+      turn_hold_allowed, turn_pose = False, None
+      pose = sm['livePose']
+      indicator_yaw_rate = (pose.angularVelocityDevice.z if sm.valid['livePose'] and sm.alive['livePose'] and
+                            0 <= indicator_now-sm.recv_time['livePose'] < .2 and pose.inputsOK and pose.sensorsOK and
+                            0 <= time.clock_gettime_ns(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)) -
+                            sm.logMonoTime['livePose'] < 200_000_000 and
+                            pose.posenetOK and pose.angularVelocityDevice.valid else None)
+      if DH.tesla_auto_signals:
+        turn_hold_allowed, turn_pose = turn_signal_context(sm, sm['carState'], indicator_now,
+          time.clock_gettime_ns(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)),
+          not sm['carControl'].latActive and params.get_bool("AlwaysLateral"))
+        turn_hold_allowed &= indicator_valid
       DH.update(sm['carState'], modelv2_send.modelV2, sm['carControl'].latActive, lane_change_prob, sm['carrotMan'], sm['radarState'],
                 indicator_valid=indicator_valid, indicator_curvature=sm['carControl'].actuators.curvature,
                 turn_input_valid=indicator_valid and sm.valid['carrotMan'] and sm.alive['carrotMan'] and
-                                 0 <= indicator_now-sm.recv_time['carrotMan'] < .35)
+                                 0 <= indicator_now-sm.recv_time['carrotMan'] < .35,
+                indicator_yaw_rate=indicator_yaw_rate,
+                assistant_valid=indicator_valid and sm.valid['radarState'] and sm.alive['radarState'] and
+                0 <= indicator_now-sm.recv_time['radarState'] < .35,
+                atc_valid=indicator_valid and all(sm.valid[k] and sm.alive[k] and
+                  0 <= indicator_now-sm.recv_time[k] < .35 for k in ('carrotMan', 'radarState')),
+                turn_hold_allowed=turn_hold_allowed, turn_pose=turn_pose)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction
+      modelv2_send.modelV2.meta.atcLaneChange = DH.atc_lane_change
       modelv2_send.modelV2.meta.desireLog = DH.desireLog #carrot
       modelv2_send.modelV2.meta.laneChangeBlinkerHold = DH.blinker_hold_direction
       modelv2_send.modelV2.meta.leverTurn = DH.lever_turn
       modelv2_send.modelV2.meta.autoTurnSignal = DH.auto_turn_signal
       modelv2_send.modelV2.meta.autoTurnSignalLaneChange = DH.auto_turn_signal_lane_change
+      modelv2_send.modelV2.meta.assistantLaneSignalId = DH.assistant_lane.signal_id
+      modelv2_send.modelV2.meta.assistantLaneSignalRoute = DH.assistant_lane.signal_route
       modelv2_send.modelV2.meta.autoTurnSignalDirection = DH.auto_signal_direction
       modelv2_send.modelV2.meta.autoTurnSignalRequestId = DH.auto_signal_request_id
       modelv2_send.modelV2.meta.manualLaneIndicator = DH.boundary_indicator.request_direction
@@ -613,6 +684,8 @@ def main(demo=False):
         preparation = None
       if DH.boundary_indicator_enabled and DH.boundary_indicator.episode:
         preparation = (DH.boundary_indicator.episode['direction'], 'manual')
+      if DH.manual_turn_indicator_enabled and DH.model_indicator.manual_turn.candidate:
+        preparation = DH.model_indicator.manual_turn.candidate
       modelv2_send.modelV2.meta.indicatorPrepareDirection = preparation[0] if preparation and not observation else 0
       modelv2_send.modelV2.meta.indicatorPrepareSource = preparation[1] if preparation and not observation else ''
       if boundary_observer is not None:
@@ -693,6 +766,7 @@ def main(demo=False):
       postprocess_ms=(time.perf_counter() - mt2) * 1000,
       loop_ms=(time.monotonic() - loop_start) * 1000, thread_cpu_ms=(time.thread_time() - cpu_start) * 1000,
       dropped_frames=vipc_dropped_frames, published=int(model_output is not None),
+      **(getattr(getattr(model, 'warp', None), 'stage_timings', {}) if getattr(model, 'active', False) else {}),
     )
 
 

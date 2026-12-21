@@ -638,3 +638,14 @@ class TestPorterMessagePath(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+def test_classic_porter_startup_bit_never_enables_canfd_kick():
+  from opendbc.car.hyundai.values import HyundaiSafetyFlags
+
+  for profile in (58369, 60417):
+    cp = NS(carFingerprint='HYUNDAI_PORTER_II_EV', safetyConfigs=[NS(safetyParam=profile)])
+    assert profile & HyundaiSafetyFlags.CANFD_BLINKER_KICK
+    assert not HyundaiSafetyFlags.kick_enabled(cp)
+  cp = NS(carFingerprint='HYUNDAI_IONIQ_5_PE', safetyConfigs=[NS(safetyParam=HyundaiSafetyFlags.CANFD_BLINKER_KICK)])
+  assert HyundaiSafetyFlags.kick_enabled(cp)
