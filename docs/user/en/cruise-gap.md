@@ -362,6 +362,20 @@ Adjust under Settings > Driving > Cruise & Gap > Carrot Cruise. Changes are read
 
 A zero SCC acceleration request does not guarantee zero regeneration or braking. Actual regeneration and ride comfort depend on the vehicle; driving validation has not yet been completed.
 
+### Carrot Cruise Mode (CarrotCruiseMode)
+
+While Carrot Cruise is active, 0 (default) keeps standard control. Mode 1 uses Parallax for acceleration, braking and stopping. Mode 2 also uses its steering curvature. Mode 3 starts off. With LFA button mode 2 selected, tap LFA to toggle PX READY. This does not engage cruise. With cruise engaged and suitable inputs, it assists with steering and speed during signal stops, straight departures, guided turns and forks. It only adds deceleration on approaches to curves or stopped vehicles. Curve assistance requires TurnSpeedControlMode 1 or 2.
+
+Select Springbock or Springbock NOO v8 and save mode 1, 2 or 3. Park, switch off the ignition and reboot both devices with internet access. A Jetson with boot updates prepares the signed runtime and model. Mode 0 disables Parallax. Standard Springbock returns to its regular runtime after both devices reboot. With v8 selected, navigation corrections remain available in mode 0. Parallax is unavailable on N16 Nav and eGPU.
+
+Both Springbock and NOO v8 return to V4.1.2 after [upstream](https://github.com/commaai/openpilot/commit/b5a30116eb9f16a2bba5f0a3b89505f2e3b8ac24) reported late braking into stops and worse steering on a Model Y. The V4.1.3 horn prediction display is inactive. Your preference stays saved. The two versions are incompatible. Park and switch off the ignition before updating both the comma device and Jetson together.
+
+V4.1.2 adds more driver takeovers to training. Samples from each takeover stay in one fold. Training data now better reflect the camera brightness range and blinker inputs. The V4.1.1 inputs and settings carry over. Predictions can change, so update both devices together.
+
+V4.1.2 uses the previous frame's model outputs and the sides of the wide camera image. The prediction head masks ego motion inputs, estimates motion from vision and reads blinker and blind spot histories. Input checks and control logic still use speed and curvature. The [upstream model card](https://github.com/commaai/openpilot/blob/11d631bcf6b51b02bea8d46ce591c81626b9331b/openpilot/selfdrive/modeld/parallax/heads/model_card.json) warns of long waits for cross traffic, lane changes that fail to start with a blinker and excessive steering from a stop. Do not rely on pedestrian response. Modes 1–3 send available microphone features over USB to Jetson. Audio is optional. Parallax commands are withheld during warm-up and when inputs are invalid or results arrive late. Both devices require matching versions.
+
+Valid Parallax commands replace the Hyundai/Kia fixed deceleration settings below. Stronger braking and stop requests from the planner remain in effect. Keep this experiment off public roads pending validation.
+
 ### Conditions for `CarrotCruiseDecel` and `CarrotCruiseAtcDecel`
 
 These are currently implemented only in the **Hyundai/Kia controller** and require all of the following:

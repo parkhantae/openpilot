@@ -47,7 +47,7 @@ def repos(tmp_path, monkeypatch):
     calls.append((args.copy(), timeout))
     command = args.copy()
     if args[:2] == ['git', 'ls-remote'] or args[:2] == ['git', 'fetch']:
-      index = 3 if args[1] == 'ls-remote' else 4
+      index = next(i for i in range(2, len(args)) if not args[i].startswith('-'))
       remote = args[index]
       owner = repository_owner(git(device, 'remote', 'get-url', remote))
       if owner in unavailable:
@@ -107,6 +107,7 @@ def test_single_branch_refspec_gets_selected_upstream_mapping_for_future_pull(re
   assert git(repos.device, 'rev-parse', '--abbrev-ref', '@{upstream}') == 'origin/nested/topic'
   fetches = [args for args, _ in repos.calls if args[1] == 'fetch']
   assert len(fetches) == 1
+  assert '--depth=1' in fetches[0]
   assert fetches[0][-1] == '+refs/heads/nested/topic:refs/remotes/origin/nested/topic'
 
 

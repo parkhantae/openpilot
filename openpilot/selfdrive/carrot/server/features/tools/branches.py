@@ -46,6 +46,11 @@ async def configured_remotes(run):
   return urls, selected
 
 
+def remote_heads(output):
+  return {fields[1]: fields[0] for line in output.splitlines()
+          if len(fields := line.split()) == 2 and fields[1].startswith('refs/heads/')}
+
+
 async def list_branches(run):
   urls, remotes = await configured_remotes(run)
   rc, local = await run(['git', 'for-each-ref', '--format=%(refname:short)', 'refs/heads'])
@@ -56,8 +61,7 @@ async def list_branches(run):
   async def discover(remote):
     code, output = await run(['git', 'ls-remote', '--heads', remote], timeout=DISCOVERY_TIMEOUT)
     if code == 0:
-      refs = [f'{remote}/{fields[1][11:]}' for line in output.splitlines()
-              if len(fields := line.split()) == 2 and fields[1].startswith('refs/heads/')]
+      refs = [f'{remote}/{ref.removeprefix("refs/heads/")}' for ref in remote_heads(output)]
     else:
       refs = [line for line in cached.splitlines() if line.startswith(f'{remote}/')]
     return remote, code, output, refs
@@ -76,6 +80,47 @@ async def list_branches(run):
     'fetch': '\n'.join(f'{remote}: {output}' for remote, _, output, _ in discovered if output),
     'summary_key': 'git_result_branch_list_done', 'summary_vars': {'count': len(items)},
   }
+
+
+async def fetch_checkout_branch(run, remote, name, target):
+  """Keep tracked histories connected and limit new, unrelated tips on shallow devices."""
+  fetch = ['git', 'fetch', '--no-tags', '--no-recurse-submodules']
+  rc, shallow = await run(['git', 'rev-parse', '--is-shallow-repository'])
+  if rc:
+    return rc, shallow
+  if shallow.strip() == 'true':
+    rc, output = await run(['git', 'ls-remote', '--heads', remote], timeout=DISCOVERY_TIMEOUT)
+    if rc:
+      return rc, output
+    heads = remote_heads(output)
+    tip = heads.get(f'refs/heads/{name}')
+    if not tip:
+      return 1, f'Branch missing on {remote}: {name}'
+
+    # A new branch may point at the same commit as an existing upstream.
+    # Fetch changed tracked heads first so --depth=1 cannot sever their history.
+    fmt = '%(upstream:remotename) %(upstream:remoteref) %(objectname)'
+    rc, output = await run(['git', 'for-each-ref', f'--format={fmt}', 'refs/heads'])
+    if rc:
+      return rc, output
+    updates = set()
+    for line in output.splitlines():
+      fields = line.split()
+      if len(fields) != 3:
+        continue
+      owner, ref, current = fields
+      if owner == remote and ref in heads and heads[ref] != current:
+        updates.add(f'+{ref}:refs/remotes/{remote}/{ref.removeprefix("refs/heads/")}')
+    if updates:
+      rc, output = await run([*fetch, remote, *sorted(updates)], timeout=180)
+      if rc:
+        return rc, output
+    rc, output = await run(['git', 'cat-file', '-e', tip])
+    if rc == 1:
+      fetch.append('--depth=1')
+    elif rc:
+      return rc, output
+  return await run([*fetch, remote, f'+refs/heads/{name}:{target}'], timeout=180)
 
 
 async def checkout_branch(run, body):
@@ -123,8 +168,7 @@ async def checkout_branch(run, body):
       return {'ok': False, 'error': 'No unused local branch name for this repository'}
     if not exists:
       target = f'refs/remotes/{remote}/{name}'
-      rc, output = await run(['git', 'fetch', '--no-tags', '--no-recurse-submodules', remote,
-                              f'+refs/heads/{name}:{target}'], timeout=180)
+      rc, output = await fetch_checkout_branch(run, remote, name, target)
       if rc:
         return {'ok': False, 'out': output, 'rc': rc}
       _, specs = await run(['git', 'config', '--get-all', f'remote.{remote}.fetch'])
