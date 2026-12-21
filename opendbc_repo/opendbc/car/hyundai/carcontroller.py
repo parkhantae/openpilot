@@ -58,7 +58,7 @@ APRK_DEFAULT_SESSION = bytes([0x02, 0x10, 0x01, 0, 0, 0, 0, 0])
 # off ECAN for 0.1 s; they stop the moment a stock frame shows up again. On the Ioniq 5 PE the ECU never answered on bus 0
 # (0 of ~140, 10-26..30) and frames written over the live stock stream caused bus-offs, so the request also goes to ACAN,
 # where a second SPAS1 stream runs, and an unanswered request falls back to the panda piggyback (CanfdBlinkerKickMode).
-APRK_IDLE, APRK_ASK, APRK_WAIT_QUIET, APRK_ACTIVE, APRK_FAILED = range(5)
+APRK_IDLE, APRK_ASK, APRK_WAIT_QUIET, APRK_ACTIVE, APRK_FAILED, APRK_RESTORE, APRK_FOLLOW = range(7)
 APRK_REPLY_FRAMES = int(0.4 / DT_CTRL)
 APRK_QUIET_NANOS = 100_000_000
 APRK_NO_REPLY_CACHE_NANOS = 60_000_000_000
@@ -229,6 +229,8 @@ class CarController(CarControllerBase):
     self.kick_output_ready = False  # card owns the shared USB/BLE/native output lease
     self.blinker_kick_mode = 1  # CanfdBlinkerKickMode: 0 only after an ack; anything else (a stored 2/3 too) is 1, piggyback
     self.aprk_state, self.aprk_frame, self.aprk_nanos, self.aprk_acked, self.aprk_buses = APRK_IDLE, 0, 0, False, ()
+    self.aprk_quiet_at = 0
+    self.kick_parking_session = None
     self.aprk_no_reply_at = 0
     self.kick_direction = 0  # Fresh common-policy request, supplied by card.
     self.kick_request_id = self.aprk_request_id = None
@@ -305,6 +307,8 @@ class CarController(CarControllerBase):
       self.aprk_state, self.aprk_buses = (APRK_FAILED if want else APRK_IDLE), ()
       return ret + restore
 
+    session = self.kick_parking_session
+    follow_allowed = session is not None and not session.invalid and self.blinker_kick_mode == 1
     if not want:
       ret = give_back()
     elif self.aprk_state == APRK_IDLE:
@@ -321,6 +325,7 @@ class CarController(CarControllerBase):
         self.aprk_no_reply_at = 0
         ret += [CanData(APRK_ADDR, APRK_COM_DISABLE, bus) for bus in self.aprk_buses]
         self.aprk_state, self.aprk_frame = APRK_WAIT_QUIET, self.frame
+        self.aprk_quiet_at = now
       elif self.frame - self.aprk_frame >= APRK_REPLY_FRAMES:
         if self.blinker_kick_mode == 0:
           return give_back()  # mode 0 blinks only after an ack
@@ -331,10 +336,29 @@ class CarController(CarControllerBase):
         if 0 <= now-stock < APRK_QUIET_NANOS:
           self.aprk_no_reply_at = now
     elif self.aprk_state == APRK_WAIT_QUIET:
+      if session and session.refused and now - stock >= APRK_QUIET_NANOS:
+        return give_back()  # Missing stock after an explicit refusal is not a successful handoff.
       if self.frame - self.aprk_frame >= APRK_QUIET_NANOS // 10_000_000 and now - stock >= APRK_QUIET_NANOS:
         self.aprk_state, self.aprk_frame, self.aprk_nanos, self.aprk_acked = APRK_ACTIVE, self.frame, now, True
       elif self.frame - self.aprk_frame >= APRK_REPLY_FRAMES:
+        # IONIQ 5 NE: the session was accepted but stopping stock traffic was
+        # explicitly declined. Restore on the usual deadline. A timeout alone
+        # never authorizes following stock traffic, and no reply cache is set.
+        restore = give_back()
+        if (follow_allowed and self.aprk_nanos < session.extended <= self.aprk_quiet_at < session.refused <= now and
+            not session.restored):
+          self.aprk_state, self.aprk_frame, self.aprk_nanos = APRK_RESTORE, self.frame, now
+        return restore
+    elif self.aprk_state in (APRK_RESTORE, APRK_FOLLOW):
+      if not follow_allowed or not 0 <= now - stock < APRK_QUIET_NANOS or ack > self.aprk_nanos:
         return give_back()
+      if self.aprk_state == APRK_RESTORE:
+        if self.frame - self.aprk_frame >= APRK_REPLY_FRAMES:
+          return give_back()
+        if not session.stock_resumed or not self.aprk_nanos < session.restored < stock:
+          return ret
+        self.aprk_state, self.aprk_acked = APRK_FOLLOW, False
+      ret.extend(hyundaicanfd.create_spas_messages(self.packer, self.CAN, self.frame, direction == 3, direction == 4))
     elif self.aprk_state == APRK_ACTIVE:
       if self.aprk_acked and stock > self.aprk_nanos:
         return give_back()  # the ECU came back: stop before our frames collide with its own

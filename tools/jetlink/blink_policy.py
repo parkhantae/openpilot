@@ -57,7 +57,7 @@ class Policy:
       self.hold = None
     return self.hold
 
-  def update(self, now, mode, ok, commands, speed, angle, gear, remote, automatic=None, auto_valid=True):
+  def update(self, now, mode, ok, commands, speed, angle, gear, remote, automatic=None, auto_valid=True, *, tap_only=False):
     # Changing the setting or reconnecting never joins an already-running maneuver.
     if mode != self.mode or not ok:
       self.hold = None
@@ -96,7 +96,8 @@ class Policy:
       self.hold = None
       if previous and previous['direction'] == event['direction']:
         continue  # Same button cancels any held signal, including an ATC signal.
-      if mode and math.isfinite(angle) and gear in ('park', 'neutral', 'drive') and (abs(speed) <= NEAR_STOP or previous and previous['source'] == 'bluetooth'):
+      if (not tap_only and mode and math.isfinite(angle) and gear in ('park', 'neutral', 'drive') and
+          (abs(speed) <= NEAR_STOP or previous and previous['source'] == 'bluetooth')):
         self.start(event['direction'], 'bluetooth', event['time'])
         self.hold['device'] = event.get('device')
       else:
