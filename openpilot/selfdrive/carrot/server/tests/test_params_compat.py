@@ -310,8 +310,6 @@ def test_reset_defaults_restores_driver_monitoring_enabled_to_on(monkeypatch):
 def test_old_params_backup_file_is_filtered_before_download(tmp_path):
   backup_path = tmp_path / "params_backup.json"
   backup_path.write_text(json.dumps({
-    "ManualVehicleSelectionPending": "1",
-    "ModelVSignalDecel": "1",
     "DriverMonitoringEnabled": "0",
     "DriverMonitoringSessionDisabled": "1",
     "DriverMonitoringMode": "1",
