@@ -230,3 +230,13 @@ def test_parked_selection_waits_for_manager_startup(store, monkeypatch, onroad, 
   assert {key: store.get_int(key) for key in PRESETS[IONIQ5]} == PRESETS[IONIQ5]
   assert not store.get(PENDING)
   assert preserved(store) == before
+
+
+def test_pending_vehicle_selection_is_not_a_portable_preference():
+  from openpilot.selfdrive.carrot.server.services.params import filter_param_backup_values, set_param_value
+
+  selection = {"version": 2, "vehicle": PORTER}
+  values = {PENDING: selection, "PorterGapUse": True, "CarrotResearchMode": True}
+  assert filter_param_backup_values(values) == {"PorterGapUse": True}
+  with pytest.raises(ValueError, match="controlled internally"):
+    set_param_value(PENDING, selection)

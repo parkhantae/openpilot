@@ -100,3 +100,17 @@ def test_korean_description_merge(repo, change):
     with pytest.raises(SystemExit, match="Manual review"):
       merge.prepare()
     assert merge.git("diff", "--name-only", "--diff-filter=U").strip() == str(path)
+
+
+def test_description_style_keeps_research_conditions_and_consent():
+  def catalog(text):
+    return json.dumps({"params": [{"name": "CarrotResearchMode", "descr": text}]}, ensure_ascii=False, indent=2)
+
+  base = catalog("기본 꺼짐. 두 기기를 재시작하세요. 3.6~36km/h에서 비교합니다. 자동 전송은 없습니다.")
+  local = catalog("기본 꺼짐. 두 기기 재시작 필요. 3.6~36km/h에서 비교함. 자동 전송은 없음.")
+  incoming = local.replace("비교함.", "비교")
+  assert merge.align_descriptions(base, local, incoming) == base
+  for old, new in (("꺼짐", "켜짐"), ("없음", "있음"), ("36km/h", "60km/h"), ("재시작 필요", "재시작 불필요")):
+    assert merge.align_descriptions(base, local, incoming.replace(old, new)) == local
+  porter = local.replace("기본", "포터 기본")
+  assert merge.align_descriptions(base, porter, incoming) == porter

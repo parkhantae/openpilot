@@ -40,6 +40,15 @@ def adapt_counts(filename, base, ours, incoming):
   return incoming
 
 
+def compact_description(text, ending="함.", *, omit_particle=False):
+  """Change only known formal endings, retaining conditions, numbers and negation."""
+  text = text.replace("두 기기를 재시작하세요.", "두 기기 재시작 필요.")
+  text = text.replace("있습니다.", "있음.").replace("없습니다.", "없음.")
+  if omit_particle:
+    text = re.sub(r"(?<=[가-힣])[을를] 사용합니다[.](?=\s|$)", " 사용합니다.", text)
+  return re.sub(r"(?<=[가-힣])합니다[.](?=\s|$)", ending, text)
+
+
 def align_descriptions(base, ours, incoming):
   """Undo a fork-only style edit when upstream shortened the same Korean sentence."""
   # Compare the complete description, including all numbers, conditions and other lines.
@@ -55,12 +64,13 @@ def align_descriptions(base, ours, incoming):
   except (ValueError, KeyError, TypeError, AttributeError):
     return ours
   for name, text in before.items():
-    if not isinstance(text, str) or "합니다." not in text:
+    left, right = local.get(name), remote.get(name)
+    if not all(isinstance(desc, str) for desc in (text, left, right)) or len({text, left, right}) != 3:
       continue
-    short = re.sub(r"(?<=[가-힣])합니다[.](?=\n|$)", "", text)
-    # "기본 조향을 사용합니다." can also become "기본 조향 사용".
-    compact = re.sub(r"(?<=[가-힣])[을를] 사용합니다[.](?=\n|$)", " 사용", text)
-    if remote.get(name) == text or remote.get(name) not in (short, compact) or local.get(name) != text.replace("합니다.", "함."):
+    if "니다." in right or "세요." in right:
+      continue
+    short = compact_description(text, ending="")
+    if compact_description(text) != left or right not in (short, compact_description(text, ending="", omit_particle=True)):
       continue
     # A unique, standalone JSON field keeps titles, defaults and other settings untouched.
     field = '"descr": ' + json.dumps(local[name], ensure_ascii=False)
