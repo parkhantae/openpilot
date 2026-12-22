@@ -1,4 +1,5 @@
 """Run the Porter sync against local Git refs with no network or vehicle access."""
+import json
 import subprocess
 
 import pytest
@@ -68,3 +69,34 @@ def test_generator_counts_preserve_other_numbers():
   ours = "".join("    " + template.format(expr) + "\n" for template, expr in lines)
   extra = "    self.assertEqual(other, 234)\n"
   assert merge.adapt_counts("test_generate.py", base, ours, base.replace("233", "234") + extra) == base + extra
+
+
+@pytest.mark.parametrize("change", ["style", "compact", "threshold", "porter", "default"])
+def test_korean_description_merge(repo, change):
+  path = merge.CATALOG
+  path.parent.mkdir(parents=True, exist_ok=True)
+  def write(description, default):
+    data = {"params": [{"name": "CarrotCruiseMode", "descr": description, "default": default}]}
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+  prefix = "30km/h 이상에서 기본 조향을 사용"
+  write(prefix + "합니다.\n다음 줄", 0)
+  commit("common catalogue")
+  merge.git("switch", "-qc", "porter-fixture")
+  write(prefix + "함.\n다음 줄" + (" 포터 전용" if change == "porter" else ""), int(change == "default"))
+  commit("porter wording")
+  merge.git("branch", "-f", "c3-pht-porter", "HEAD")
+  merge.git("switch", "-q", "carrot-wip")
+  upstream_text = prefix.replace("조향을", "조향") if change == "compact" else prefix
+  write(("40" + prefix[2:] if change == "threshold" else upstream_text) + "\n다음 줄", 2 if change == "default" else 0)
+  commit("upstream wording")
+  upstream = path.read_bytes()
+  merge.git("switch", "-q", "c3-pht-porter")
+  if change in ("style", "compact"):
+    merge.prepare()
+    assert path.read_bytes() == upstream
+    assert not merge.git("ls-files", "-u")
+  else:
+    with pytest.raises(SystemExit, match="Manual review"):
+      merge.prepare()
+    assert merge.git("diff", "--name-only", "--diff-filter=U").strip() == str(path)

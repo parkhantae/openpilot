@@ -1,4 +1,5 @@
 """Prepare a local Porter merge for review. Never commit or push."""
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -6,6 +7,7 @@ import tempfile
 
 PORTER = "https://github.com/parkhantae/openpilot.git"
 CARROT = "https://github.com/ajouatom/openpilot.git"
+CATALOG = Path("openpilot/selfdrive/carrot_settings.json")
 WIKI_TESTS = Path("tools/docs/wiki_settings/tests")
 # Only the catalogue size may change in these expressions. Keep all other edits.
 ASSERTIONS = {
@@ -38,25 +40,64 @@ def adapt_counts(filename, base, ours, incoming):
   return incoming
 
 
-def resolve_counts(path):
+def align_descriptions(base, ours, incoming):
+  """Undo a fork-only style edit when upstream shortened the same Korean sentence."""
+  # Compare the complete description, including all numbers, conditions and other lines.
+  def descriptions(content):
+    params = json.loads(content)["params"]
+    by_name = {item["name"]: item.get("descr") for item in params}
+    if len(by_name) != len(params):
+      raise ValueError("duplicate setting name")
+    return by_name
+
+  try:
+    before, local, remote = map(descriptions, (base, ours, incoming))
+  except (ValueError, KeyError, TypeError, AttributeError):
+    return ours
+  for name, text in before.items():
+    if not isinstance(text, str) or "합니다." not in text:
+      continue
+    short = re.sub(r"(?<=[가-힣])합니다[.](?=\n|$)", "", text)
+    # "기본 조향을 사용합니다." can also become "기본 조향 사용".
+    compact = re.sub(r"(?<=[가-힣])[을를] 사용합니다[.](?=\n|$)", " 사용", text)
+    if remote.get(name) == text or remote.get(name) not in (short, compact) or local.get(name) != text.replace("합니다.", "함."):
+      continue
+    # A unique, standalone JSON field keeps titles, defaults and other settings untouched.
+    field = '"descr": ' + json.dumps(local[name], ensure_ascii=False)
+    original = '"descr": ' + json.dumps(text, ensure_ascii=False)
+    if ours.count(field) == 1 and any(line.strip().rstrip(",") == field for line in ours.splitlines()):
+      ours = ours.replace(field, original)
+  return ours
+
+
+def resolve_known_conflicts(path):
   entries = git("ls-files", "-u", "--", str(path)).splitlines()
   # Skip renames, deletions, symlinks and mode changes.
   stages = [(parts[0], parts[2]) for parts in (line.split() for line in entries)]
   if stages != [("100644", str(i)) for i in (1, 2, 3)]:
     return
   base, ours, incoming = (git("show", f":{i}:{path}") for i in (1, 2, 3))
-  adapted = adapt_counts(path.name, base, ours, incoming)
-  if adapted == incoming:
-    return
+  if path == CATALOG:
+    aligned = align_descriptions(base, ours, incoming)
+    if aligned == ours:
+      return
+    ours = aligned
+  else:
+    adapted = adapt_counts(path.name, base, ours, incoming)
+    if adapted == incoming:
+      return
+    incoming = adapted
   with tempfile.TemporaryDirectory() as temp:
     files = [Path(temp) / name for name in ("porter", "base", "carrot")]
-    for file, content in zip(files, (ours, base, adapted), strict=True):
+    for file, content in zip(files, (ours, base, incoming), strict=True):
       file.write_text(content, encoding="utf-8")
     merged = subprocess.run(["git", "merge-file", "-p", *files], stdout=subprocess.PIPE)
   if merged.returncode == 0:
+    if path == CATALOG:
+      json.loads(merged.stdout)
     path.write_bytes(merged.stdout)
     subprocess.run(["git", "add", "--", str(path)], check=True)
-    print(f"Kept catalogue-based checks in {path}")
+    print(f"Reconciled known catalogue differences in {path}")
 
 
 def prepare():
@@ -84,8 +125,9 @@ def prepare():
     if merge.returncode != 1 or not git("ls-files", "-u"):
       print(merge.stdout)
       raise SystemExit(merge.returncode)
+    resolve_known_conflicts(CATALOG)
     for filename in ASSERTIONS:
-      resolve_counts(WIKI_TESTS / filename)
+      resolve_known_conflicts(WIKI_TESTS / filename)
   conflicts = git("diff", "--name-only", "--diff-filter=U")
   if conflicts:
     raise SystemExit(f"Manual review required on {branch}\n{conflicts}")
