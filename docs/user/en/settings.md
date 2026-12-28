@@ -1,5 +1,9 @@
 # Understanding Settings
 
+> **Ioniq branch** | [Vehicle selection, branch changes, phone map and GAP controls](ioniq.md)
+>
+> The tables below cover the shared settings. This branch adds `CarrotNaviOnroad` to Display.
+
 
 Speed/distance display and entry follow the device metric preference. See [units and cruise long-press behavior](speed-deceleration.md).
 
@@ -35,12 +39,6 @@ An accelerometer-detected suspected horizontal impact of at least 1.5g displays 
 > - Older CarrotMan or CarrotLink connection instructions no longer describe the current workflow
 >
 > A `carrotMan` name may still appear inside code or messages. It does not mean that the former user app is supported.
-
-## Changing branches on the comma device
-
-With ignition OFF, open **Settings > Software** to check for updates. Select a **Target Branch**, then press **Download** after the check and **Install** after download completes. Selection and download do not request a reboot; Install reboots to apply the update. Native updates use branches from the `origin` repository.
-
-With `SoftwareMenu` off, an explicit device check or download still runs and the updater exits afterward. The background preference stays unchanged. Disabled-update policy and onroad download/install blocking remain in force. Startup and check failures are displayed; an old last-check date does not establish a successful check.
 
 ## Connecting to Carrot Web
 
@@ -92,6 +90,16 @@ Select the body of a setting, outside its value control, to open its detail scre
 The information box stays vertically below the existing setting box in both portrait and landscape layouts. Multiplier and default actions keep their existing position and behavior inside the setting box.
 
 Validated published guides are generated against the current setting code's defaults, ranges, and options. If a short catalog description and the detailed guide differ, diagnose the issue together with the current branch's setting code.
+
+### Selecting a model and restoring files in Carrot Web
+
+Park safely before opening **Tools** in [Carrot Web](carrot-web.md).
+
+- **Change model** — If the message says the selection was saved and the status is being checked again, wait for the refresh. Check the current and next-boot models before selecting again. Saving a selection does not immediately switch the running model.
+- **Git Pull** stops before resetting files if the local and remote histories have diverged. A successful pull can discard uncommitted changes even when the device is already up to date.
+- **Git Sync** keeps local branches if the remote refresh fails. **After a successful refresh, it force-deletes all local branches except the current one.** You may lose unpushed commits.
+- **Git Reset → Restore current files offline** works without internet access if you can reach Carrot Web and the device still has the original files for the current commit. The installed version stays the same. Confirming the restore can discard uncommitted changes and delete files that block restoration.
+- **Reset Repo** lets you preview the branch list and select a target. You can cancel before the final confirmation without changing the repository. After confirmation, local changes may be lost. Losing the connection does not undo completed steps.
 
 ## Reading values and defaults
 
@@ -159,11 +167,12 @@ These 131 top-level settings (143 including detail and search-only entries) can 
 | Section | Parameters | Purpose |
 |---|---|---|
 | Startup | `AlwaysLateral`, `AutoEngage`, `DisableMinSteerSpeed` | Always-on lateral control, automatic engagement, and low-speed steering limits |
-| Driving > Tesla > Tesla Features | `TeslaAutoTurnSignals`, `TeslaCanTrafficStop`, `TeslaManualLaneSignals`, `TeslaModelDesireSignals`, `TeslaModelPathSignals`, `TeslaAutoSpeedLimit` | Six independent default-OFF switches; restart required |
+| Driving > Tesla > Tesla Features | `TeslaAutoTurnSignals`, `TeslaCanTrafficStop`, `TeslaManualLaneSignals`, `TeslaModelDesireSignals`, `TeslaModelPathSignals`, `TeslaAutoSpeedLimit`, `TeslaSpeedSync`, `TeslaDashSpeed`, `TeslaWheelHoldAction`, `TeslaStalkHoldAction`, `TeslaWheelLeftTap`, `TeslaWheelRightTap`, `TeslaWheelLeftHold`, `TeslaWheelRightHold`, `TeslaStalkHalfTap`, `TeslaStalkFullTap`, `TeslaBlindspotAlert`, `TeslaBlindspotMuteStopped` | [Tesla options](tesla.md), default off; restart required |
+| Vehicle > Device hardware | `JetlinkTransport` | Restart after selecting Auto (0), direct USB for Mac/Jetson (1), iOS cable (2) or Off (3). Environment and mode file override this. Direct USB skips NCM, not the HELLO timeout. |
 | Auto cruise | `AutoCruiseControl`, `AutoGasTokSpeed`, `AutoGasCancelSpeed`, `AutoGasSyncSpeed`, `CruiseOnDist` | Automatic cruise activation and accelerator-pedal behavior |
 
 - `AlwaysLateral` permits lateral control even when cruise is not engaged. Tesla's three-finger screen contact toggles it live instead of Experimental Mode; OFF does not disengage steering under active driving control. On supported Tesla vehicles it can also steer at true standstill in a forward-driving gear; moving below the minimum steering speed remains restricted. See [Tesla engagement](tesla.md#engagement-and-standstill).
-- Confirmed persistent CAN-controller errors or recurring Casper front-safety-system faults trigger an alert and disable always-on steering too; re-engagement is blocked until the fault clears.
+- A confirmed persistent CAN controller fault triggers an alert and disables Always Lateral. Steering cannot re-engage until the fault clears.
 - Always Lateral waits for the first confirmation of valid model, vehicle-parameter, pose, and other required inputs after system startup. Once confirmed, this startup check ends; later input interruptions or disengagement/reengagement do not rearm it. Existing runtime safety handling remains unchanged. Expiry of the startup waiting period alone does not pass this check.
 - `AutoEngage`: `0` off, `1` lateral on, `2` lateral on with cruise ready.
 - `TeslaAutoTurnSignals`: default OFF, reboot required. On supported Model 3/Y with vehicle CAN and valid physical stalk input, turn lamps start with turn desire, not navigation preparation or distance alone. Measured heading and wheel return govern completion; only confirmed turns can wait at standstill under fresh lateral permission. Automatic lane changes retain preparation-stage lamp confirmation. It does not authorize steering or departure. See [Tesla automatic turn signals](tesla.md#automatic-turn-signals) for prerequisites and closed-course validation.
@@ -179,7 +188,7 @@ Select a section title for the code-based state machine, units, and application 
 
 | Section | Parameters | Purpose |
 |---|---|---|
-| [Button modes](buttons-presets.md#button-modes) | `CruiseButtonMode`, `CancelButtonMode`, `LfaButtonMode`, `PaddleMode` | Cruise, cancel, LFA, and paddle-button behavior |
+| [Button modes](buttons-presets.md#button-modes) | `CruiseButtonMode`, `CancelButtonMode`, `ModeLimiterSync`, `LfaButtonMode`, `PaddleMode` | Cruise, cancel, MODE limiter, LFA, and paddle-button behavior |
 | [Speed units](buttons-presets.md#speed-units) | `CruiseSpeedUnit`, `CruiseSpeedUnitBasic`, `CruiseButtonLongDelay` | Short/long-press increments and long-press timing |
 | [Button-message tests](buttons-presets.md#button-spam) | `CruiseButtonTest1`, `CruiseButtonTest2`, `CruiseButtonTest3` | Values used to synchronize the stock SCC set speed |
 | [Speed presets](buttons-presets.md#speed-presets) | `CruiseSpeed1` through `CruiseSpeed5` | Speed table used by custom mode 3 |
@@ -294,7 +303,7 @@ Stock-navigation curve deceleration and junction acceleration assistance default
 
 [Carrot Cruise Mode](cruise-gap.md#carrot-cruise) 0 keeps standard control. In mode 3, set [LFA Button Mode](buttons-presets.md#button-modes) to 2, then tap and release LFA. Gray **Carrot** on comma four means standby. Engage regular cruise separately. With CarrotPilot controlling speed, the label turns green when Parallax assists, for example on approach to a signal stop or a guided turn.
 
-V4.2.14 highway lane centering requires eligible Parallax steering. Mode 1 and deceleration-only sections exclude it. Review the version and cautions in the [model dialog](carrot-web.md).
+V4.2.25 highway lane centering requires eligible Parallax steering. Mode 1 and deceleration-only sections exclude it. Review the version and cautions in the [model dialog](carrot-web.md).
 
 **Steering research (Jetson)** is off by default. It supports left-hand-drive vehicles with comma four, a USB-connected Jetson running Springbock NOO v8, Carrot Cruise Mode 1–3 and logging enabled. While parked, open Carrot Web on the same trusted network, go to **Driving → Cruise & Gap → Carrot Cruise**, enable the option and restart both devices with internet access.
 
@@ -305,8 +314,6 @@ During manual steering at 3.6–36 km/h, the study compares steering predictions
 Eco caps lead response at 2. Safe, Normal and High retain the selected value. Caps follow common/gap-specific selection and never raise lower choices or 0. Eco ×1.1 and Safe ×1.2 TF multipliers remain, with gradual release of mode allowance. Automatic selection uses Safe for stopping approaches and sustained slow following. Outside a stopping approach, lead acceleration above 1.0 m/s² for about 0.5 seconds restores Normal/Eco; otherwise, it requires three seconds of flow recovery or four seconds with no lead at 15 km/h or above.
 
 `CruiseGapLevels` (Gap cycle levels) limits button cycling to 2 through the vehicle-supported maximum, which is the default. 2 uses TF1 and TF2; 3 uses TF1 through TF3. It applies on the next gap-button press and preserves unused TF and following responsiveness values. Applies with openpilot longitudinal control.
-
-The broad touch area around the lower-left GAP number and bars on the comma driving screen also changes one level per tap. It works only with openpilot longitudinal control and follows the [same gap cycle](cruise-gap.md#following-gap).
 
 `TFollowGap1` through `TFollowGap4` are stored in hundredths of a second. Lower values reduce the time gap. Use `LeadAccelResponse` for acceleration response: levels 1–3 are gradual, 4 is quick, and 5 retains maximum response. Braking-onset distance is not separately remembered to enlarge the gap.
 
@@ -334,7 +341,7 @@ These settings describe the car, harness, and device hardware configuration. Do 
 | CAN FD/HDA | `CanfdHDA2`, `HyundaiCanfdClusterDirectTx`, `CanfdDebug`, `HDPuse`, `CcncClusterDisplay`, `CcncTrafficBackground` | HDA2 selection, cluster direct send, lane-change auto blinker, CAN FD diagnostics, HDP, and CCNC cluster display options |
 | Radar | `EnableRadarTracks`, `RadarTrackFlip`, `EnableCornerRadar`, `CarrotRadarMode`, `CarrotRadarCutInSensitivity` | SCC radar, front-track orientation, corner radar, and Carrot Radar processing and cut-in sensitivity |
 | Driver monitoring | `DriverMonitoringEnabled` (search only), `DriverMonitoringMode`, `CarrotVisionEnabled`, `MuteDoor`, `MuteSeatbelt` | Driver monitoring and selected vehicle alerts |
-| Vehicle assistance | `MaxAngleFrames`, `SpeedFromPCM` | Manual vehicle selection in comma Toggles, steering-angle frames and stock-SCC speed control |
+| Vehicle assistance | `MaxAngleFrames`, `SpeedFromPCM` | Steering-angle frames and stock-SCC speed control |
 | Device hardware | `CommaPedalEnabled`, `HardwareC3xLite` | Comma Pedal permission for vehicles without ACC, and C3X Lite hardware configuration |
 
 > [!CAUTION]
@@ -402,33 +409,10 @@ A saved change takes effect at the **next vehicle-parameter initialization**; it
 
 `HardwareC3xLite` must remain off on standard C3 and C3X hardware. Enable it only on a C3X Lite, then reboot the device. The setting skips the unavailable amplifier so startup is not delayed by I2C retries, uses the GPIO buzzer for alerts, disables `micd`, `soundd`, and `loggerd`, and turns off `RecordAudio`. Normal route logging is unavailable while this hardware mode is enabled.
 
-### Porter–Ioniq 5 manual vehicle selection
-
-This manual selector is available on both `c3-pht-porter` and `c3-pht-ioniq`.
-
-On the comma, open **Settings → Toggles → Vehicle (restart)** and select **Porter II EV** or **Ioniq 5 HDA2**. Selection is available with ignition off or with valid vehicle feedback confirming stopped in Park, and changes the vehicle and these four settings.
-
-| Setting | Porter II EV | Ioniq 5 HDA2 |
-|---|---|---|
-| `HyundaiCameraSCC` | `0` | `2` |
-| `EnableRadarTracks` | `0` | `3` |
-| `CanfdHDA2` | `0` | `1` |
-| `CustomSR` (steering ratio ×10) | `202` (20.2) | `140` (14.0) |
-
-Manually choose `c3-pht-porter` for the Porter or `c3-pht-ioniq` for the Ioniq 5, then restart before driving. Automatic identification, preset restoration and Git branch switching have been removed. Manual selection skips active VIN/firmware queries; passive CAN bus detection and camera/model startup are still required.
-
-An ignition-on Park selection queues the next vehicle and leaves the current vehicle and settings unchanged. Reboot the comma to apply the queued vehicle and four settings. Process restarts or cycling ignition within the same OS boot do not apply it. If the old selected vehicle cannot decode the current car, this Ioniq branch independently receives the Ioniq EV Park and four-wheel-speed messages while Toggles is open. Both signals must have valid CRCs and consecutive counters and confirm Park and standstill continuously for 0.5 seconds before a choice can be queued. Drive, Reverse, Neutral, motion, missing, corrupt or stale inputs block this fallback. Closing the panel releases the receiver; it never transmits vehicle messages. Ignition-off choices retain immediate storage and still require a restart before driving. A pending choice changes the title to **Vehicle (reboot pending)** and opens a description showing the applied vehicle, queued vehicle and four post-reboot preset values. The current settings remain in use until reboot.
-
-The ratio preset changes when a vehicle selection is applied; later manual adjustments remain until the next selection is applied. Other manual settings, including steering strength, GAP and Porter automatic SET, low-speed cancellation and dedicated GAP toggles, are preserved. Porter-specific features run only on the Porter and remain inactive on the Ioniq 5. Shared steering settings can affect both cars; check them for the selected vehicle. Calibration is no longer reset automatically: reset calibration in the Device menu after moving to the other vehicle's mounting position.
-
 <a id="display"></a>
 ## Display
 
-Display contains 35 settings. External-HUD settings control the layout and output of separate display hardware.
-
-`CarrotNaviOnroad` appears in comma Toggles as **CarrotNavi / CarrotNM Map**. It shows either phone map in the same right-side panel as the Porter branch, above turn guidance, while preserving the left camera/driving path, speed, driver monitoring and safety alerts. The phone map fills the panel without changing its aspect ratio. Native map demand is also reported to CarrotNM so transmission can start without opening the web map.
-
-The last phone map remains visible during a connected session if frames stall. After disconnect, it is held for up to about 10 seconds. With no phone map and valid route data, a roughly 800m local map/route is shown; when road raster data is unavailable, a grid and route are drawn instead. Without route data the road camera remains. Disabling the setting releases the phone receiver/decoder; leaving onroad also releases local map resources. The phone app must support map transmission.
+Display contains 36 settings. External-HUD settings control the layout and output of separate display hardware.
 
 `ClusterHud` (External HUD Display) switches a **direct USB HUD** on or off. A HUD connected to Jetson starts automatically even when this value is `0`, and normally turns its display off with ignition. Use the existing always-on `ClusterHudDebug` modes to keep it visible offroad. Brightness and layout settings also apply to the Jetson HUD.
 
@@ -443,7 +427,7 @@ With `CarrotVisionEnabled` on, the external HUD and web camera view can be used 
 |---|---|---|
 | Information | `ShowDebugUI`, `ShowTpms`, `ShowDateTime`, `ShowPathEnd`, `ShowDeviceState`, `ShowLaneInfo`, `ShowRadarInfo`, `ShowRouteInfo`, `ShowPlotMode` | Debug, tire, time, lane, radar, and route information |
 | Path | `ShowPathMode`, `ShowPathColor`, `ShowPathColorCruiseOff`, `ShowPathModeLane`, `ShowPathColorLane` | Path shape and color by driving state |
-| Brightness/on-road view | `ShowCustomBrightness`, `ShowModelView`, `ShowCameraWithCluster`, `CarrotNaviOnroad` | Brightness, camera/model composition, and the on-device camera while the external HUD is connected |
+| Brightness/on-road view | `ShowCustomBrightness`, `CarrotUiRenderer`, `CarrotWebMode`, `ShowModelView`, `ShowCameraWithCluster` | Brightness, camera/model composition, and the on-device camera while the external HUD is connected |
 | External HUD | `ClusterHud`, `ClusterHudBrightness`, `ClusterHudOrientation`, and related `ClusterHud*` settings | Supported TURZX HUD layout, live brightness, screen rotation, camera, radar, and encoder options |
 
 For RAV4 2022 with the ARS display stream, `ShowRadarInfo=3` on the standard device
@@ -514,6 +498,18 @@ Carrot Vision provides separate **Show AR** and **AR debug** controls outside th
 The Replay event timeline also identifies Carrot Navi connection and route-session changes, current and next maneuvers, lane guidance, road-safety alerts, average-speed zones, traffic signals, and intersection guidance. These entries are labels for reviewing transitions recorded in the replay.
 
 <a id="system"></a>
+### Choosing the on-road display and Carrot Web
+
+Open Settings → Display → Brightness & View. The two choices work independently. Change them while parked and reboot the device.
+
+- The first boot with this update switches both **Onroad Graphics** and **Carrot Web Version** to Modern (`1`), even if you previously selected Legacy (`0`). This happens once. Subsequent reboots and updates preserve each setting independently.
+- **Onroad Graphics** (`CarrotUiRenderer`) defaults to Modern (`1`). Modern changes the layout of speed, lead distance, lanes, turn guidance and alerts. Home and Settings stay the same.
+  - If Modern is selected and no matching library is available, the device builds one at startup. Downloading missing Rust tools takes about 100 MB and can delay startup.
+  - If the build fails, the device tries a compatible earlier version of Modern. The UI falls back to Legacy if Modern cannot start.
+- **Carrot Web Version** (`CarrotWebMode`) defaults to Modern (`1`) on the standard external web service on comma 3, 3X and 4. See [connection and recovery](carrot-web.md#web-version).
+
+Check the display, alerts and touch response while parked. To switch back, select `0` for the affected option and reboot.
+
 ## System
 
 The 12 system settings cover recording, power, network, maps, sound, and software menus.

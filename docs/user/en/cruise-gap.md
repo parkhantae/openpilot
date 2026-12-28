@@ -1,5 +1,7 @@
 # Cruise and Following-Gap Settings
 
+> **Ioniq branch** | [Using the GAP touch controls in the Legacy driving view](ioniq.md#gap-touch)
+
 [한국어](../ko/cruise-gap.md)
 
 > [!NOTE]
@@ -197,8 +199,6 @@ On vehicles with adjustable gains, tune delay first only if acceleration and bra
 <a id="following-gap"></a>
 ## 5. Following gap
 
-Tap the broad area around the GAP number and bars at the lower left of the comma driving screen to change one level on release. Holding does not repeat the change. This works only with openpilot longitudinal control and follows the vehicle maximum and `CruiseGapLevels` cycle. Pressing the GAP area does not toggle the sidebar.
-
 ### Gap cycle levels
 
 `CruiseGapLevels` sets how many levels the gap button cycles through. The minimum is 2; the maximum and default are the vehicle-supported count. Four-level vehicles offer 2–4, and three-level vehicles offer 2–3.
@@ -390,7 +390,7 @@ Select Springbock or Springbock NOO v8 and save mode 1, 2 or 3. Park, switch off
 
 NOO v8 prepares map inputs while the Jetson runs the base model. Supported comma devices also spend less time copying images and preparing USB transfers. No extra setting is required. Timing varies with device temperature and load.
 
-[V4.2.14](https://github.com/commaai/openpilot/commit/3b8ffce9ffd4634b9474bbe4ced3de23a582bdd4) was trained with additional recent drives and driver takeovers. The map encoder now distinguishes different road images. Carrot runs Parallax without a map. NOO v8 keeps its separate route input. The model may change lanes or turn unexpectedly and may take an exit from the wrong lane. Carrot does not issue blinker or reverse requests. Assisted driving is excluded from the personal dataset. The long-standstill rule applies only to personal training. US samples account for half of the fleet data in base training. The optional steering study still evaluates V4.2.7 separately. The driving model uses the same forward and side camera inputs. Steering and speed predictions may change. For Springbock and NOO v8, park and switch off the ignition before updating the comma device and Jetson together. Settings stay saved. V4.1.3 horn predictions remain inactive.
+[V4.2.25](https://github.com/commaai/openpilot/commit/447460e7c6281ad2551ccdf8ced7885c07cc6279) was trained with additional recent drives and driver takeovers. Extra wide and cabin window inputs are for the optional shadow comparison only. Carrot runs Parallax without a map. NOO v8 keeps its separate route input. The model may change lanes or turn unexpectedly and may take an exit from the wrong lane. Carrot does not issue blinker or reverse requests. Assisted driving is excluded from the personal dataset. The long-standstill rule applies only to personal training. US samples account for half of the fleet data in base training. The optional steering study still evaluates V4.2.7 separately. The driving model uses the same forward and side camera inputs. Steering and speed predictions may change. For Springbock and NOO v8, park and switch off the ignition before updating the comma device and Jetson together. Settings stay saved. V4.1.3 horn predictions remain inactive.
 
 On comma four, when Parallax is steering, a single turn signal shows **Blinker seen** with a directional icon. This acknowledges the signal. It does not authorize a lane change or indicate that the lane is clear. Existing alerts and lane change prompts take priority. At 30 km/h or above, a blind spot warning replaces the acknowledgment when a vehicle is detected on that side.
 
@@ -400,7 +400,7 @@ Enabled by default under Cruise → Carrot Cruise. The setting is read about onc
 
 [Highway lane centering](https://github.com/commaai/openpilot/commit/a599a5bb21ae4132b524f4ac7d62031ce8c66c70) applies only when Parallax steering is eligible. Above 72 km/h, lane geometry and confidence gradually increase the correction up to 0.3 m/s² of additional lateral acceleration. It fades with a blinker and cannot build again for three seconds after cancellation. Lane changes and driver steering clear the correction. Mode 1 and deceleration-only sections never use it.
 
-The [upstream model card](https://github.com/commaai/openpilot/blob/3b8ffce9ffd4634b9474bbe4ced3de23a582bdd4/openpilot/selfdrive/modeld/parallax/heads/model_card.json) warns of highway lane drift and failure to stop for pedestrians. Modes 1–3 send available microphone features over USB to Jetson. Audio is optional. Parallax commands are withheld during warm-up and when inputs are invalid or results arrive late.
+The [upstream model card](https://github.com/commaai/openpilot/blob/447460e7c6281ad2551ccdf8ced7885c07cc6279/openpilot/selfdrive/modeld/parallax/heads/model_card.json) warns of highway lane drift and failure to stop for pedestrians. Modes 1–3 send available microphone features over USB to Jetson. Audio is optional. Parallax commands are withheld during warm-up and when inputs are invalid or results arrive late.
 
 Valid Parallax commands replace the Hyundai/Kia fixed deceleration settings below. Stronger braking and stop requests from the planner remain in effect. Keep this experiment off public roads pending validation.
 

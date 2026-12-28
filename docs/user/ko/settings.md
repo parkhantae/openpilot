@@ -1,5 +1,9 @@
 # 설정 이해하기
 
+> **아이오닉 브랜치** | [차종 선택, 브랜치 변경, 휴대폰 지도와 GAP 터치](ioniq.md)
+>
+> 아래 표는 공통 설정 기준입니다. 이 브랜치의 화면 표시 메뉴에는 `CarrotNaviOnroad`가 추가됩니다.
+
 
 속도·거리의 mph/ft/mi 표시와 입력은 기기의 미터법 설정을 따릅니다. [단위와 크루즈 길게 누르기](speed-deceleration.md)를 참고하세요.
 
@@ -35,12 +39,6 @@ carrotpilot의 세부 설정은 **Carrot Web에서 모두 확인하고 변경하
 > - 예전 문서의 CarrotMan·CarrotLink 접속·설정 안내는 현재 사용 방법이 아님
 >
 > 코드나 메시지 내부에 `carrotMan`이라는 이름이 남아 있을 수 있지만, 사용자용 CarrotMan 앱을 지원한다는 뜻은 아닙니다.
-
-## 콤마 본체에서 브랜치 변경
-
-시동 OFF 상태에서 **설정 > 소프트웨어**를 열면 업데이트를 확인합니다. **대상 브랜치**를 선택한 뒤 확인이 끝나면 **다운로드**, 완료 후 **설치**를 누릅니다. 선택과 다운로드만으로 재부팅하지 않으며, 설치를 눌러 재부팅해야 적용됩니다. 본체 업데이트는 `origin` 저장소의 브랜치를 사용합니다.
-
-`SoftwareMenu`를 꺼도 본체에서 요청한 확인·다운로드는 실행하고 완료 후 업데이트 프로그램이 종료됩니다. 상시 실행 설정값은 바뀌지 않습니다. 업데이트 비활성화 정책과 주행 중 다운로드·설치 차단은 유지됩니다. 시작하지 못하거나 확인에 실패하면 오류를 표시하므로, 오래된 마지막 확인 날짜를 성공으로 해석하지 마세요.
 
 ## Carrot Web 접속
 
@@ -92,6 +90,16 @@ Carrot Web 설정 화면에서는 다음 기능을 사용할 수 있습니다.
 가로·세로 화면 모두 기존 설정 박스 다음에 정보 박스가 세로로 이어집니다. 배율과 기본값 버튼의 위치와 동작은 기존 설정 박스 안에서 유지됩니다.
 
 검증된 게시 설명은 현재 설정 코드의 기본값·범위·선택지를 기준으로 작성됩니다. 화면의 짧은 설명과 상세 설명이 다르면 현재 브랜치의 설정 코드와 함께 문제를 확인하세요.
+
+### 당근웹 도구에서 모델 선택과 파일 복구하기
+
+차량을 안전하게 주차한 뒤 [당근웹](carrot-web.md)의 **도구**를 엽니다.
+
+- **모델 변경**에서 선택을 저장하고 적용 상태를 다시 확인한다는 안내가 나오면 같은 모델을 다시 선택하지 마십시오. 상태가 갱신되면 현재 모델과 다음 부팅에 사용할 모델을 확인하십시오. 선택을 저장해도 실행 중인 모델은 즉시 바뀌지 않습니다.
+- **Git Pull**은 기기와 원격 저장소의 이력이 갈라져 있으면 파일을 되돌리기 전에 중단합니다. 정상적으로 진행하면 이미 최신 버전이어도 커밋하지 않은 파일 변경이 사라질 수 있습니다.
+- **Git Sync**는 원격 정보 갱신에 실패하면 로컬 브랜치를 삭제하지 않습니다. **갱신에 성공하면 현재 브랜치를 제외한 로컬 브랜치를 강제로 삭제합니다.** 서버에 올리지 않은 커밋을 잃을 수 있습니다.
+- **Git Reset → 현재 버전 파일 복구(오프라인)**는 기기에 인터넷 연결이 없어도 당근웹에 접속할 수 있고 현재 버전의 원본이 기기에 남아 있으면 사용할 수 있습니다. 현재 버전은 유지됩니다. 복구를 확인하면 커밋하지 않은 변경 내용과 복구를 가로막는 파일이 삭제될 수 있습니다.
+- **Reset Repo**에서는 브랜치 목록을 보고 대상을 선택한 뒤 마지막 경고를 확인합니다. 최종 확인 전에는 취소해도 저장소가 바뀌지 않습니다. 확인 후에는 로컬 변경 사항이 삭제될 수 있으며, 연결이 끊겨도 이미 진행된 변경은 자동으로 취소되지 않습니다.
 
 ## 숫자와 기본값 읽는 법
 
@@ -159,11 +167,12 @@ Carrot Web 설정 화면에서는 다음 기능을 사용할 수 있습니다.
 | 세부 구역 | 파라미터 | 용도 |
 |---|---|---|
 | 시작 동작 | `AlwaysLateral`, `AutoEngage`, `DisableMinSteerSpeed` | 상시 조향, 주행 시작 시 자동 활성화, 저속 조향 제한 |
-| 주행 제어 > Tesla 전용 > Tesla 기능 | `TeslaAutoTurnSignals`, `TeslaCanTrafficStop`, `TeslaManualLaneSignals`, `TeslaModelDesireSignals`, `TeslaModelPathSignals`, `TeslaAutoSpeedLimit` | 여섯 독립 스위치, 기본 꺼짐, 변경 후 전체 재시작 |
+| 주행 제어 > Tesla 전용 > Tesla 기능 | `TeslaAutoTurnSignals`, `TeslaCanTrafficStop`, `TeslaManualLaneSignals`, `TeslaModelDesireSignals`, `TeslaModelPathSignals`, `TeslaAutoSpeedLimit`, `TeslaSpeedSync`, `TeslaDashSpeed`, `TeslaWheelHoldAction`, `TeslaStalkHoldAction`, `TeslaWheelLeftTap`, `TeslaWheelRightTap`, `TeslaWheelLeftHold`, `TeslaWheelRightHold`, `TeslaStalkHalfTap`, `TeslaStalkFullTap`, `TeslaBlindspotAlert`, `TeslaBlindspotMuteStopped` | [Tesla 설정](tesla.md), 기본 꺼짐, 전체 재시작 필요 |
+| 차량 > 장치 하드웨어 | `JetlinkTransport` | 자동(0), Mac/Jetson USB 직접 연결(1), iOS 유선(2), 꺼짐(3) 선택 후 재시작합니다. 환경변수와 설정 파일이 우선합니다. USB 직접 연결은 NCM 탐색만 생략하며 HELLO 제한 시간은 유지합니다. |
 | 오토크루즈 | `AutoCruiseControl`, `AutoGasTokSpeed`, `AutoGasCancelSpeed`, `AutoGasSyncSpeed`, `CruiseOnDist` | 크루즈 자동 활성화와 가속 페달 입력 시 동작 |
 
 - `AlwaysLateral`: 크루즈가 켜져 있지 않아도 조향 제어를 허용합니다. Tesla 화면의 세 손가락 접촉으로 실험 모드 대신 이 설정을 즉시 전환합니다. 끄더라도 활성 주행 제어의 조향까지 해제하지는 않습니다. 지원 Tesla 차량에서는 전진 기어의 실제 정차 상태에서도 조향할 수 있으며, 최소 조향 속도 이하로 이동할 때의 제한은 유지됩니다. [Tesla 제어 진입](tesla.md#engagement-and-standstill)을 참고하세요.
-- 지속적인 CAN 제어기 오류 또는 반복되는 캐스퍼 전방 안전 시스템 오류가 확인되면 경고와 함께 상시 조향도 해제되며, 오류가 해소되기 전에는 다시 켤 수 없습니다.
+- CAN 제어기 오류가 지속되면 경고와 함께 상시 조향도 해제됩니다. 오류가 해소되기 전에는 다시 켤 수 없습니다.
 - 상시 조향도 시스템 시작 후 최초 준비 확인 전에는 조향하지 않습니다. 모델·차량 파라미터·자세 정보 등 필수 입력이 한 번 정상으로 확인되면 이 시작 검사는 종료되며, 이후 입력의 일시적 불량이나 조향 해제·재작동으로 다시 차단하지 않습니다. 기존 주행 중 안전 처리는 그대로 유지됩니다. 초기 대기시간 경과만으로 준비를 통과하지 않습니다.
 - `AutoEngage`: `0` 끄기, `1` 조향 ON, `2` 조향 ON과 크루즈 대기입니다.
 - `TeslaAutoTurnSignals`: 기본 꺼짐이며 재부팅 후 적용됩니다. 차량 CAN과 실제 스토크가 있는 Model 3/Y에서 회전 desire 시작 시 점등하며 준비나 거리만으로 켜지지 않습니다. 실측 방위·핸들 복귀로 완료하고 확인된 회전만 신선한 횡방향 허용 아래 정차 대기합니다. 차로변경 준비 점등은 유지하며 조향·출발 권한은 늘리지 않습니다. 조건과 폐쇄 시험장 검증은 [Tesla 자동 방향지시등](tesla.md#자동-방향지시등)을 참고하세요.
@@ -179,7 +188,7 @@ Carrot Web 설정 화면에서는 다음 기능을 사용할 수 있습니다.
 
 | 세부 구역 | 파라미터 | 용도 |
 |---|---|---|
-| [버튼 모드](buttons-presets.md#button-modes) | `CruiseButtonMode`, `CancelButtonMode`, `LfaButtonMode`, `PaddleMode` | 크루즈, 캔슬, LFA와 패들 버튼의 동작 지정 |
+| [버튼 모드](buttons-presets.md#button-modes) | `CruiseButtonMode`, `CancelButtonMode`, `ModeLimiterSync`, `LfaButtonMode`, `PaddleMode` | 크루즈, 캔슬, MODE 리미트, LFA와 패들 버튼의 동작 지정 |
 | [속도 단위](buttons-presets.md#speed-units) | `CruiseSpeedUnit`, `CruiseSpeedUnitBasic`, `CruiseButtonLongDelay` | 짧게·길게 누를 때의 속도 변경 단위와 판정 시간 |
 | [버튼 테스트](buttons-presets.md#button-spam) | `CruiseButtonTest1`, `CruiseButtonTest2`, `CruiseButtonTest3` | 순정 SCC 목표속도 동기화용 버튼 메시지 값 |
 | [속도 프리셋](buttons-presets.md#speed-presets) | `CruiseSpeed1`, `CruiseSpeed2`, `CruiseSpeed3`, `CruiseSpeed4`, `CruiseSpeed5` | 사용자3 모드에서 사용하는 속도 테이블 |
@@ -296,7 +305,7 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 
 [당근크루즈모드](cruise-gap.md#carrot-cruise) 0은 기존 방식입니다. 모드 3에서는 [LFA버튼작동모드](buttons-presets.md#button-modes)를 2로 설정한 뒤 LFA를 짧게 눌렀다 떼세요. 콤마4의 회색 **Carrot**은 대기 중이라는 뜻입니다. 일반 크루즈는 별도로 켜야 하며, 당근파일럿이 가감속을 제어하고 신호 정지나 회전 안내 등 조건이 맞아 Parallax가 작동하면 녹색으로 바뀝니다.
 
-V4.2.14의 고속 차로 중앙 보정은 Parallax 조향이 허용될 때만 작동합니다. 모드 1과 감속 전용 구간에서는 적용되지 않습니다. [모델 변경 창](carrot-web.md)에서 버전과 주의 사항을 확인하세요.
+V4.2.25의 고속 차로 중앙 보정은 Parallax 조향이 허용될 때만 작동합니다. 모드 1과 감속 전용 구간에서는 적용되지 않습니다. [모델 변경 창](carrot-web.md)에서 버전과 주의 사항을 확인하세요.
 
 **[조향 연구 참여 (Jetson)](../../../openpilot/selfdrive/modeld/STEERING_RESEARCH.md)** 는 기본 꺼짐입니다. 콤마4와 USB로 연결한 Jetson Springbock NOO v8을 사용하는 좌핸들 차량에서 당근크루즈모드 1~3, 로깅 허용 상태일 때 참여할 수 있습니다. 주차 후 같은 네트워크의 당근웹 **주행 제어 → 크루즈·차간 → 당근 크루즈**에서 직접 켜고, 인터넷에 연결한 상태로 두 기기를 재시작하세요.
 
@@ -307,8 +316,6 @@ V4.2.14의 고속 차로 중앙 보정은 Parallax 조향이 허용될 때만 �
 앞차 반응은 연비에서 최대 2로 제한하며 안전·일반·고속은 선택값을 유지합니다. 공통값과 TF별 반응을 먼저 선택한 뒤 적용하고 낮은 값과 0은 올리지 않습니다. TF 배율은 연비 ×1.1·안전 ×1.2를 유지하며 모드 여유는 복귀 때 서서히 줄입니다. 자동전환은 정지 접근·지속 서행에서 안전을 선택합니다. 정지 접근이 아니며 앞차 가속도가 1.0m/s² 초과로 약 0.5초 유지되면 일반/연비로 복귀하고, 그 외에는 흐름 회복 3초 또는 앞차 없이 15km/h 이상 주행 4초를 확인합니다.
 
 `CruiseGapLevels`(갭 단계 수)는 버튼 순환을 2단계부터 차량 최대 단계까지 줄일 수 있으며 기본값은 차량 최대 단계입니다. 2는 TF1·TF2, 3은 TF1~TF3을 사용합니다. 다음 갭 버튼 조작부터 적용하며 사용하지 않는 TF·추종응답성 값은 보관합니다. openpilot 가감속 제어에 적용합니다.
-
-콤마 주행 화면 왼쪽 아래 GAP 숫자·막대 주변의 넓은 영역도 한 번 터치할 때 한 단계 변경합니다. openpilot 가감속 제어가 있는 경우에만 동작하며, [화면 터치 동작](cruise-gap.md#following-gap)은 같은 단계 순환을 따릅니다.
 
 `TFollowGap1`~`TFollowGap4`는 저장값에 `0.01초`를 곱한 시간 간격입니다. 값을 줄이면 선행차와 가까워집니다. 앞차 가속 추종은 `LeadAccelResponse`로 조절합니다. 1~3은 완만한 반응, 4는 빠른 추종, 5는 최대 추종이며 감속 시작 거리를 별도로 기억해 차간을 늘리지는 않습니다.
 
@@ -336,7 +343,7 @@ V4.2.14의 고속 차로 중앙 보정은 Parallax 조향이 허용될 때만 �
 | CANFD·HDA | `CanfdHDA2`, `HyundaiCanfdClusterDirectTx`, `CanfdDebug`, `HDPuse`, `CcncClusterDisplay`, `CcncTrafficBackground` | HDA2 차량, 계기판 직접 송신, 차로변경 깜빡이 자동, CAN FD 디버그·HDP 기능과 CCNC 계기판 표시 옵션 |
 | 레이더 | `EnableRadarTracks`, `RadarTrackFlip`, `EnableCornerRadar`, `CarrotRadarMode`, `CarrotRadarCutInSensitivity` | SCC 레이더, 전방 트랙 좌우 보정, 코너 레이더와 당근레이더 처리·컷인 감도 |
 | 운전자 모니터링 | `DriverMonitoringEnabled`(검색 전용), `DriverMonitoringMode`, `CarrotVisionEnabled`, `MuteDoor`, `MuteSeatbelt` | 운전자 모니터링과 일부 차량 경고음 처리 |
-| 차량 보조 | `MaxAngleFrames`, `SpeedFromPCM` | 콤마 토글의 수동 차종 선택, 최대 조향각 관련 프레임과 순정 SCC 속도 제어 방식 |
+| 차량 보조 | `MaxAngleFrames`, `SpeedFromPCM` | 최대 조향각 관련 프레임과 순정 SCC 속도 제어 방식 |
 | 기기 하드웨어 | `CommaPedalEnabled`, `HardwareC3xLite` | ACC 미장착 차량의 Comma Pedal 허용 설정, C3X Lite 하드웨어 구성 |
 
 > [!CAUTION]
@@ -392,33 +399,10 @@ Bosch MRRevo14F 수신을 지원하는 버전에서 Bosch MRRevo14F 후보 차�
 
 `HardwareC3xLite`는 일반 C3/C3X에서는 반드시 꺼 두고 C3X Lite에서만 켠 뒤 기기를 재부팅하세요. 이 설정을 켜면 존재하지 않는 앰프를 초기화하지 않아 I2C 재시도로 인한 시작 지연을 없애고, 경고음을 GPIO 부저로 출력합니다. 또한 `micd`, `soundd`, `loggerd`를 실행하지 않고 `RecordAudio`를 끄므로 이 하드웨어 모드에서는 일반 주행 로그 기록을 사용할 수 없습니다.
 
-### 포터·아이오닉5 수동 선택
-
-이 수동 선택 메뉴는 `c3-pht-porter`와 `c3-pht-ioniq`에서 사용합니다.
-
-콤마 **설정 → 토글 → 차량 (재시작)**에서 **포터2 EV** 또는 **아이오닉5 HDA2**를 선택합니다. 시동 OFF 또는 유효한 차량 신호로 확인된 P단 정차 상태에서 선택할 수 있으며, 차종과 아래 네 설정만 변경합니다.
-
-| 설정 | 포터2 EV | 아이오닉5 HDA2 |
-|---|---|---|
-| `HyundaiCameraSCC` | `0` | `2` |
-| `EnableRadarTracks` | `0` | `3` |
-| `CanfdHDA2` | `0` | `1` |
-| `CustomSR` (조향비 ×10) | `202` (20.2) | `140` (14.0) |
-
-포터는 `c3-pht-porter`, 아이오닉5는 `c3-pht-ioniq` 브랜치를 직접 선택하고 주행 전에 재시작하세요. 자동 차종 판별·설정 복원·Git 브랜치 전환은 제거되었습니다. 수동 차종 선택은 능동 VIN·펌웨어 조회를 건너뛰며, CAN 버스 확인과 카메라·모델 시작은 계속 필요합니다.
-
-시동 ON·P단에서 선택하면 재시작할 차종만 예약하고 현재 차종·설정은 유지합니다. 콤마를 재부팅할 때 예약한 차종과 네 설정을 적용합니다. 같은 부팅 중의 프로세스 재시작이나 시동 OFF/ON만으로는 적용하지 않습니다. 현재 차종 설정이 맞지 않아 차량 상태를 읽지 못하는 경우, 이 아이오닉 브랜치는 토글 화면을 연 동안 아이오닉 EV의 실제 P단·네 바퀴속도를 별도로 수신해 확인합니다. 정상 CRC·연속 카운터의 두 신호가 0.5초 이상 이어지고 정차가 확인되면 선택을 예약할 수 있습니다. D/R/N·움직임·누락·오류·오래된 신호에서는 이 보조 경로를 허용하지 않습니다. 화면을 닫으면 별도 수신을 종료하며 차량에는 아무 메시지도 송신하지 않습니다. 시동 OFF에서의 선택은 기존처럼 바로 저장하며 주행 전에 재시작합니다. 예약 중에는 메뉴 제목에 **차량 (재부팅 대기)**를 표시하고 설명을 열어 적용 차량·예약 차량·재부팅 후 네 설정값을 구분해 보여줍니다. 이 표시는 재부팅 전 설정이 이미 바뀌었다는 뜻이 아닙니다.
-
-조향비는 차량 선택을 적용할 때 변경하며, 이후 직접 조정한 값은 다음 차량 선택 적용 전까지 유지합니다. 조향 강도·GAP·포터 자동 SET·저속 취소·전용 GAP 토글 등 다른 수동 설정은 유지합니다. 포터 전용 기능은 포터 차종에만 적용되므로 아이오닉5에서는 실행되지 않습니다. 공통 조향 설정은 두 차량에 적용될 수 있으므로 차량에 맞게 확인하세요. 자동 재보정은 수행하지 않으므로 다른 차량의 장착 위치로 옮긴 뒤에는 장치 메뉴에서 캘리브레이션을 초기화하세요.
-
 <a id="display"></a>
 ## 화면 표시
 
-화면 표시에는 35개 항목이 있습니다. 외부 HUD 항목은 별도 하드웨어의 화면 구성과 출력 방식을 조정합니다.
-
-`CarrotNaviOnroad`는 콤마 토글의 **CarrotNavi / CarrotNM 지도**입니다. 켜면 두 앱의 휴대폰 지도를 포터와 같은 오른쪽 패널에 표시하고 왼쪽 카메라·주행 경로와 속도·운전자 모니터링·안전 경고를 유지합니다. 아래 회전 안내와 겹치지 않게 배치하며 휴대폰 지도는 비율을 유지해 패널을 채웁니다. CarrotNM에도 본체 지도 수요를 알려 웹 지도를 열지 않아도 전송을 시작하도록 합니다.
-
-휴대폰 지도 연결이 유지되는 동안 영상이 잠깐 멈추면 마지막 지도를 보존합니다. 연결이 끊긴 뒤에는 최대 약 10초간 마지막 지도를 유지하며, 이후 유효한 경로 정보가 있으면 약 800m 범위의 로컬 지도·경로로 대체합니다. 로컬 도로 영상이 없으면 격자와 경로를 표시하고, 경로도 없으면 카메라 화면을 유지합니다. 끄면 휴대폰 수신·디코더를 종료하고 주행 종료 시 로컬 지도 자원도 해제합니다. 연결한 휴대폰 앱도 지도 전송을 지원해야 합니다.
+화면 표시에는 36개 항목이 있습니다. 외부 HUD 항목은 별도 하드웨어의 화면 구성과 출력 방식을 조정합니다.
 
 `ClusterHud`(외부 HUD 활성화)는 **본체 USB에 직접 연결한 HUD**를 켜고 끄는 설정입니다. Jetson에 연결한 HUD는 이 값이 `0`이어도 자동 실행되며, 기본적으로 시동 OFF 시 화면을 끕니다. 시동 OFF에도 표시하려면 기존 `ClusterHudDebug`의 항상 켜기를 사용합니다. 밝기·화면 구성 설정은 Jetson HUD에도 적용됩니다.
 
@@ -433,7 +417,7 @@ Jetson HUD에는 `jetSON` 아래에 Jetson 내부 센서의 최고 온도가 표
 |---|---|---|
 | 정보 표시 | `ShowDebugUI`, `ShowTpms`, `ShowDateTime`, `ShowPathEnd`, `ShowDeviceState`, `ShowLaneInfo`, `ShowRadarInfo`, `ShowRouteInfo`, `ShowPlotMode` | 주행 화면의 디버그, 타이어, 시간, 차선, 레이더와 경로 정보 |
 | 경로 표시 | `ShowPathMode`, `ShowPathColor`, `ShowPathColorCruiseOff`, `ShowPathModeLane`, `ShowPathColorLane` | 레인리스·레인모드·크루즈 OFF 상태의 경로 모양과 색상 |
-| 밝기·주행화면 | `ShowCustomBrightness`, `ShowModelView`, `ShowCameraWithCluster`, `CarrotNaviOnroad` | 주행 중 밝기, 카메라·모델 표시 조합과 외부 HUD 연결 중 본체 카메라 표시 |
+| 밝기·주행화면 | `ShowCustomBrightness`, `CarrotUiRenderer`, `CarrotWebMode`, `ShowModelView`, `ShowCameraWithCluster` | 주행 중 밝기, 카메라·모델 표시 조합과 외부 HUD 연결 중 본체 카메라 표시 |
 | 외부 HUD·기본 | `ClusterHud`, `ClusterHudBrightness`, `ClusterHudOrientation`, `ClusterHudMirror`, `ClusterHudTheme`, `ClusterNaviMapTheme`, `ClusterNaviMapType`, `ClusterNaviMapFps` | TURZX 외부 HUD, 밝기, 화면 회전, 미러링과 지도 테마 |
 | 외부 HUD·화면·카메라 | `ClusterHudEncoder`, `ClusterHudScreenMode`, `ClusterHudPanelLayout`, `ClusterHudCameraViewMode` | 인코더와 화면·카메라·좌우 패널 구성 |
 | 외부 HUD·레이더 표시 | `ClusterHudRadarInfo`, `ClusterHudRadarDisplay`, `ClusterHudRadarSourceColor` | 외부 HUD의 레이더 정보와 색상 |
@@ -508,6 +492,18 @@ Carrot Vision에는 `carrot_settings.json` 카탈로그와 별도로 **AR 표시
 리플레이 이벤트 타임라인은 당근내비 연결과 경로 세션 변경, 현재·다음 주행 안내, 권장 차선, 도로 안전 안내, 구간단속, 신호와 교차로 안내의 변화를 구분해 표시합니다. 이 항목들은 리플레이에 기록된 상태 변화를 검토하기 위한 이벤트 라벨입니다.
 
 <a id="system"></a>
+### 주행화면과 당근웹 선택
+
+설정 → 화면 표시 → 밝기·주행화면에서 두 항목을 독립적으로 선택합니다. 주차 중에 변경한 뒤 기기를 재부팅하세요.
+
+- 이 변경이 포함된 버전으로 처음 부팅할 때만 **온로드 그래픽**과 **당근웹 선택**을 모두 모던(`1`)으로 전환합니다. 기존에 레거시(`0`)를 선택했어도 한 번 전환됩니다. 이후에는 재부팅하거나 업데이트해도 두 설정에 각각 저장한 값을 유지합니다.
+- **온로드 그래픽**(`CarrotUiRenderer`)의 기본값은 모던(`1`)입니다. 속도, 앞차 거리, 차선, 회전 안내와 경고 표시의 배치가 바뀝니다. 홈과 설정은 그대로입니다.
+  - 모던 화면을 선택했고 현재 코드에 맞는 실행 파일이 없으면 부팅 중 기기에서 빌드합니다. Rust 도구가 없으면 약 100MB를 내려받아 부팅이 길어질 수 있습니다.
+  - 빌드하지 못하면 호환되는 이전 모던 화면을 사용합니다. 모던 화면을 시작할 수 없으면 기존 화면으로 복귀합니다.
+- **당근웹 선택**(`CarrotWebMode`)의 기본값은 새 당근웹(`1`)입니다. 콤마 3·3X·4의 기본 외부 웹 서버에서 지원합니다. [접속과 복구 방법](carrot-web.md#web-version)을 확인하세요.
+
+변경 후 주차 상태에서 화면과 경고 표시, 터치 반응을 먼저 확인하세요. 이전 버전으로 돌아가려면 해당 항목을 `0`으로 바꾸고 재부팅하세요.
+
 ## 시스템
 
 시스템에는 녹화, 전원, 네트워크, 지도, 소리와 소프트웨어 메뉴를 다루는 12개 항목이 있습니다.
