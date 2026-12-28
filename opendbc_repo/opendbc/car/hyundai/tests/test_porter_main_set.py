@@ -40,15 +40,19 @@ class TestPorterMainSet(unittest.TestCase):
     versioned = next(n for n in ast.walk(tree) if isinstance(n, ast.If) and
                      'CP.carFingerprint == CAR.HYUNDAI_PORTER_II_EV' in ast.unparse(n.test) and
                      'CP.safetyConfigs' in ast.unparse(n.test))
-    edge = next(n for n in ast.walk(tree) if isinstance(n, ast.If) and
-                ast.unparse(n.test) == 'prev_main_buttons == 0 and self.main_buttons[-1] != 0')
-    obj = NS(op_params=NS(get_int=lambda key:2), main_buttons=[1])
-    env = dict(self=obj, CP=NS(carFingerprint='porter', safetyConfigs=[NS(safetyParam=15361)]),
-               CAR=NS(HYUNDAI_PORTER_II_EV='porter'), prev_main_buttons=0)
-    exec(compile(ast.Module(body=[initial,versioned], type_ignores=[]), 'actual_porter_main_initial', 'exec'), env)
+    from opendbc.car.hyundai.carstate import CarState
+    obj = CarState.__new__(CarState)
+    obj.op_params = NS(get_int=lambda key: 2)
+    obj.CP = NS(carFingerprint='porter', safetyConfigs=[NS(safetyParam=15361)], openpilotLongitudinalControl=False)
+    obj.mode_limiter_sync = True
+    obj.CRUISE_BUTTON_ALT = False
+    env = dict(self=obj, CP=obj.CP, CAR=NS(HYUNDAI_PORTER_II_EV='porter'))
+    exec(compile(ast.Module(body=[initial, versioned], type_ignores=[]), 'actual_porter_main_initial', 'exec'), env)
     self.assertFalse(obj.main_enabled)
-    exec(compile(ast.Module(body=[edge], type_ignores=[]), 'actual_porter_later_main_on', 'exec'), env)
-    self.assertTrue(obj.main_enabled)
+    # Porter uses stock longitudinal control. MODE must not read a limiter signal.
+    for previous, current, expected in ((0, 1, True), (1, 1, True), (1, 0, True), (0, 1, False)):
+      obj._update_legacy_main_enabled(None, previous, current)
+      self.assertEqual(obj.main_enabled, expected)
 
   def test_startup_gas_is_one_attempt_per_fresh_pedal_cycle_without_main_proof(self):
     self.state = PorterMainSet(initial_main=True, allow_startup_gas=True)

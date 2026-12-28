@@ -9,6 +9,23 @@ PORTER = "https://github.com/parkhantae/openpilot.git"
 CARROT = "https://github.com/ajouatom/openpilot.git"
 CATALOG = Path("openpilot/selfdrive/carrot_settings.json")
 WIKI_TESTS = Path("tools/docs/wiki_settings/tests")
+GUIDES = {
+  Path("docs/user/en/settings.md"): (
+    "The current `carrot_settings.json` contains **{TOTAL} parameters**",
+    "| Driving control | {DRIVING} |", "| ATC · Auto Turn | {ATC} |", "| Vehicle and hardware | {VEHICLE} |",
+    "| Display | {DISPLAY} |", "| System | {SYSTEM} |",
+    "These {TOP} top-level settings ({DRIVING} including detail and search-only entries)",
+    "Display contains {DISPLAY} settings.",
+  ),
+  Path("docs/user/ko/settings.md"): (
+    "현재 `carrot_settings.json`에는 **{TOTAL}개 파라미터**",
+    "| 주행 제어 | {DRIVING} |", "| ATC · 자동회전 | {ATC} |", "| 차량·하드웨어 | {VEHICLE} |",
+    "| 화면 표시 | {DISPLAY} |", "| 시스템 | {SYSTEM} |",
+    "주행 제어는 주행 동작에 영향을 줄 수 있는 상위 {TOP}개(상세·검색 전용 포함 {DRIVING}개)",
+    "차량·하드웨어에는 검색 전용 운전자 감시 예외 설정을 포함해 {VEHICLE}개가 있습니다.",
+    "화면 표시에는 {DISPLAY}개 항목이 있습니다.",
+  ),
+}
 # Only the catalogue size may change in these expressions. Keep all other edits.
 ASSERTIONS = {
   "test_ci_check.py": (
@@ -35,9 +52,53 @@ def adapt_counts(filename, base, ours, incoming):
     if len(old) != 1 or len(new) != 1 or old[0][0] != new[0][0]:
       continue
     indent = old[0][0]
-    if indent + template.format(expression) in ours.splitlines():
-      incoming = pattern.sub(indent + template.format(old[0][1]), incoming)
-  return incoming
+    check = indent + template.format(expression)
+    if ours.splitlines().count(check) != 1:
+      continue
+    # Use the same anchor on both sides so an upstream assertion immediately
+    # after the count is an independent insertion, not a competing edit.
+    names = indent + 'self.assertCountEqual(result.index["settings"], [param["name"] for param in params])'
+    if "len(result.generated_settings)" in check and check + "\n" + names + "\n" in ours:
+      check += "\n" + names
+    base, incoming = (pattern.sub(check, text) for text in (base, incoming))
+  return base, incoming
+
+
+def align_guide_counts(path, base, ours, incoming):
+  """Use only the staged, unambiguous catalogue. Let Git merge all prose."""
+  if git("ls-files", "-u", "--", str(CATALOG)) or not git("ls-files", "--", str(CATALOG)):
+    return None
+
+  def names(node):
+    if "groups" in node and "params" not in node:
+      return [name for group in node["groups"] for name in names(group)]
+    if "groups" not in node and isinstance(node["params"], list):
+      return node["params"]
+    raise ValueError("unexpected menu")
+
+  try:
+    data = json.loads(git("show", f":{CATALOG}"))
+    menus = {section["id"]: names(section) for section in data["menu"]}
+    keys = [key for menu in menus.values() for key in menu]
+    params = {param["name"]: param for param in data["params"]}
+    if (len(menus) != len(data["menu"]) or len(params) != len(data["params"]) or
+        not keys or len(keys) != len(set(keys)) or set(keys) != set(params)):
+      return None
+    counts = {key: len(menu) for key, menu in menus.items()}
+    counts["TOTAL"] = len(keys)
+    counts["TOP"] = sum(not (params[key].get("detail_parent") or params[key].get("search_only")) for key in menus["DRIVING"])
+  except (ValueError, TypeError, KeyError):
+    return None
+  texts = (base, ours, incoming)
+  for template in GUIDES[path]:
+    fields = re.findall(r"\{(\w+)\}", template)
+    if not counts.keys() >= set(fields):
+      return None
+    prefix = template.format_map(dict.fromkeys(fields, "COUNT"))
+    pattern = re.compile("^" + re.escape(prefix).replace("COUNT", r"[0-9]+"), re.MULTILINE)
+    if all(len(pattern.findall(text)) <= 1 for text in texts):
+      texts = tuple(pattern.sub(template.format_map(counts), text) for text in texts)
+  return texts
 
 
 def compact_description(text, ending="함.", *, omit_particle=False):
@@ -92,11 +153,16 @@ def resolve_known_conflicts(path):
     if aligned == ours:
       return
     ours = aligned
+  elif path in GUIDES:
+    aligned = align_guide_counts(path, base, ours, incoming)
+    if aligned is None:
+      return
+    base, ours, incoming = aligned
   else:
     adapted = adapt_counts(path.name, base, ours, incoming)
-    if adapted == incoming:
+    if adapted == (base, incoming):
       return
-    incoming = adapted
+    base, incoming = adapted
   with tempfile.TemporaryDirectory() as temp:
     files = [Path(temp) / name for name in ("porter", "base", "carrot")]
     for file, content in zip(files, (ours, base, incoming), strict=True):
@@ -136,12 +202,15 @@ def prepare():
       print(merge.stdout)
       raise SystemExit(merge.returncode)
     resolve_known_conflicts(CATALOG)
+    for path in GUIDES:
+      resolve_known_conflicts(path)
     for filename in ASSERTIONS:
       resolve_known_conflicts(WIKI_TESTS / filename)
   conflicts = git("diff", "--name-only", "--diff-filter=U")
   if conflicts:
     raise SystemExit(f"Manual review required on {branch}\n{conflicts}")
-  subprocess.run(["git", "diff", "--cached", "--check"], check=True)
+  # Upstream Rust dependencies include whitespace in their vendored sources.
+  subprocess.run(["git", "diff", "--cached", "--check", "--", ".", ":(exclude)openpilot/selfdrive/ui/onroad_native/vendor/**"], check=True)
   print(f"Review and test the staged merge on {branch}. Nothing was pushed.")
 
 

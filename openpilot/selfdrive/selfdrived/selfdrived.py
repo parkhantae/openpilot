@@ -20,7 +20,8 @@ from openpilot.selfdrive.car.car_specific import CarSpecificEvents
 from openpilot.selfdrive.car.porter_button_status import warn_porter_button_unavailable
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.camera_config import get_camera_packets
-from openpilot.selfdrive.selfdrived.events import Events, ET, EmptyAlert
+from openpilot.selfdrive.selfdrived.events import Events, ET, EmptyAlert, TeslaBlindspotAlert
+from openpilot.selfdrive.selfdrived.tesla_blindspot import blindspot_advisory
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.impact_detector import ImpactDetector
@@ -132,7 +133,7 @@ class SelfdriveD:
     self.enabled = False
     self.active = False
     self.mismatch_counter = 0
-    self.vehicle_fault_monitor = VehicleFaultMonitor(self.CP.carFingerprint)
+    self.vehicle_fault_monitor = VehicleFaultMonitor()
     self.cruise_mismatch_counter = 0
     self.last_steering_pressed_frame = 0
     self.distance_traveled = 0
@@ -149,6 +150,8 @@ class SelfdriveD:
     self.cutin_audio_tracker = CutinAlertTracker()
     self.radar_only_warning = RadarOnlyWarning(front_radar_distance_delay_s(self.CP))
     self.car_state_time_s = 0.0
+    self.tesla_blindspot = self.params.get_int("TeslaBlindspotAlert") if self.CP.brand == "tesla" else 0
+    self.tesla_mute_stopped = self.tesla_blindspot and self.params.get_bool("TeslaBlindspotMuteStopped")
     self.car_state_valid = False
     self.dm_uncertain_alerted = False
     self.dm_disabled_prev = False
@@ -400,7 +403,6 @@ class SelfdriveD:
         self.sm['pandaStates'], self.sm.logMonoTime['pandaStates'] * 1e-9,
         valid=self.sm.all_checks(['pandaStates'])):
       self.events.add(EventName.pandaCanFault)
-    self.vehicle_fault_monitor.add_front_events(CS, self.events)
 
     for i, pandaState in enumerate(self.sm['pandaStates']):
       # All pandas must match the list of safetyConfigs, and if outside this list, must be silent or noOutput
@@ -598,11 +600,12 @@ class SelfdriveD:
 
   def data_sample(self):
     car_state = messaging.recv_one(self.car_state_sock)
-    # carState uses its dedicated blocking socket, not the SubMaster below.
-    self.car_state_valid = car_state is not None and car_state.valid
     CS = car_state.carState if car_state else self.CS_prev
     if car_state is not None:
       self.car_state_time_s = car_state.logMonoTime * 1e-9
+      self.car_state_valid = car_state.valid
+    else:
+      self.car_state_valid = False
 
     self.sm.update(0)
 
@@ -737,6 +740,13 @@ class SelfdriveD:
       # startup block when an early enable request also finds Park/Neutral.
       alerts = [a for a in alerts if a.alert_type != 'wrongGear/noEntry']
       self.AM.alerts.pop('wrongGear/noEntry', None)
+    if self.tesla_blindspot:
+      now = self.car_state_time_s if REPLAY else time.monotonic()
+      if (self.initialized and self.car_state_valid and not any(a.alert_type == 'laneChangeBlocked/warning' for a in alerts)
+          and blindspot_advisory(CS, self.sm, now, self.car_state_time_s, self.tesla_blindspot, self.tesla_mute_stopped)):
+        alerts.append(TeslaBlindspotAlert)
+      else:
+        clear_event_types.add(TeslaBlindspotAlert.event_type)
     self.AM.add_many(self.sm.frame, alerts)
     self.AM.process_alerts(self.sm.frame, clear_event_types)
 

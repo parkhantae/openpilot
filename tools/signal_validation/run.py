@@ -12,8 +12,12 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'opendbc_repo'), str(ROOT / 'tools/jetlink
 class IsolatedParams:
   """Only the documented defaults used by vehicle fixtures; never device IO."""
   def get_bool(self, key):
+    if key == "PorterDecelRetry":
+      return False
+
     assert key in {'TeslaAutoTurnSignals', 'TeslaManualLaneSignals', 'TeslaModelDesireSignals', 'TeslaModelPathSignals',
-                   'TeslaCanTrafficStop', 'PorterDecelRetry', 'NNFF', 'NNFFLite', 'DisableMinSteerSpeed'}, key
+                   'TeslaCanTrafficStop', 'TeslaAutoSpeedLimit', 'TeslaSpeedSync', 'TeslaDashSpeed',
+                   'NNFF', 'NNFFLite', 'DisableMinSteerSpeed'}, key
     return False
 
   def get(self, key):

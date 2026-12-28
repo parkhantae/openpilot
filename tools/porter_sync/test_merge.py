@@ -68,7 +68,7 @@ def test_generator_counts_preserve_other_numbers():
   base = "".join("    " + template.format(233) + "\n" for template, _ in lines)
   ours = "".join("    " + template.format(expr) + "\n" for template, expr in lines)
   extra = "    self.assertEqual(other, 234)\n"
-  assert merge.adapt_counts("test_generate.py", base, ours, base.replace("233", "234") + extra) == base + extra
+  assert merge.adapt_counts("test_generate.py", base, ours, base.replace("233", "234") + extra) == (ours, ours + extra)
 
 
 @pytest.mark.parametrize("change", ["style", "compact", "threshold", "porter", "default"])
@@ -114,3 +114,57 @@ def test_description_style_keeps_research_conditions_and_consent():
     assert merge.align_descriptions(base, local, incoming.replace(old, new)) == local
   porter = local.replace("기본", "포터 기본")
   assert merge.align_descriptions(base, porter, incoming) == porter
+
+
+def test_adjacent_assertion_survives_changed_count(repo):
+  path = merge.WIKI_TESTS / "test_generate.py"
+  count = "    self.assertEqual(len(result.generated_settings), 233)\n"
+  names = '    self.assertCountEqual(result.index["settings"], [param["name"] for param in params])\n'
+  extra = '    self.assertIn("ModeLimiterSync", result.index["settings"])\n'
+  path.write_text(count)
+  commit("base count")
+  merge.git("switch", "-qc", "porter-test")
+  local = "    expected_count = len(params)\n" + count.replace("233", "expected_count") + names
+  path.write_text(local)
+  commit("check catalogue names")
+  merge.git("branch", "-f", "c3-pht-porter", "HEAD")
+  merge.git("switch", "-q", "carrot-wip")
+  path.write_text(count.replace("233", "250") + extra)
+  commit("new assertion")
+  merge.git("switch", "-q", "c3-pht-porter")
+  merge.prepare()
+  assert path.read_text() == local + extra
+
+
+@pytest.mark.parametrize("conflict", ["counts", "prose", "duplicate"])
+def test_guide_counts_require_valid_catalogue_and_preserve_prose(repo, conflict):
+  merge.CATALOG.parent.mkdir(parents=True, exist_ok=True)
+  sections = ["DISPLAY", "VEHICLE", "DRIVING", "SYSTEM", "ATC"]
+  keys = sections + ["HUD", "Map"]
+  menu = [{"id": key, "groups": [{"params": [key]}]} for key in sections]
+  menu[0]["groups"].append({"params": ["HUD", "Map" if conflict != "duplicate" else "HUD"]})
+  merge.CATALOG.write_text(json.dumps({"menu": menu, "params": [{"name": key} for key in keys]}))
+
+  def guides(count, note):
+    for path, templates in merge.GUIDES.items():
+      path.parent.mkdir(parents=True, exist_ok=True)
+      path.write_text(templates[-1].format(DISPLAY=count) + " " + note + "\n", encoding="utf-8")
+
+  guides(1, "base")
+  commit("base guides")
+  merge.git("switch", "-qc", "porter-guide")
+  guides(2, "porter" if conflict == "prose" else "base")
+  commit("porter guide")
+  merge.git("branch", "-f", "c3-pht-porter", "HEAD")
+  merge.git("switch", "-q", "carrot-wip")
+  guides(4, "new")
+  commit("upstream guide")
+  merge.git("switch", "-q", "c3-pht-porter")
+  if conflict == "counts":
+    merge.prepare()
+    for path, templates in merge.GUIDES.items():
+      assert path.read_text(encoding="utf-8") == templates[-1].format(DISPLAY=3) + " new\n"
+  else:
+    with pytest.raises(SystemExit, match="Manual review"):
+      merge.prepare()
+    assert set(merge.git("diff", "--name-only", "--diff-filter=U").splitlines()) == set(map(str, merge.GUIDES))
