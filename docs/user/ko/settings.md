@@ -138,13 +138,13 @@ Carrot Web 설정 화면에서는 다음 기능을 사용할 수 있습니다.
 
 ## 전체 설정 지도
 
-현재 `carrot_settings.json`에는 **261개 파라미터**가 있습니다. 운전자 감시 예외 설정과 `NNFF` 2개는 검색으로만 표시되며, 나머지는 아래 메뉴에 표시됩니다.
+현재 `carrot_settings.json`에는 **262개 파라미터**가 있습니다. 운전자 감시 예외 설정과 `NNFF` 2개는 검색으로만 표시되며, 나머지는 아래 메뉴에 표시됩니다.
 
 | 대분류 | 항목 수 | 중분류 |
 |---|---:|---|
 | 주행 제어 | 160 | 시작·오토, Tesla, 버튼·프리셋, 차량 조향, 속도·감속, 순정 내비 (vNAVI), 크루즈·차간 |
 | ATC · 자동회전 | 14 | 공통 ATC, 순정 내비 ATC |
-| 차량·하드웨어 | 41 | 현대·기아, CANFD·HDA, 레이더, 운전자 모니터링, 차량 보조, 포터 전용, 기기 하드웨어 |
+| 차량·하드웨어 | 42 | 현대·기아, CANFD·HDA, 레이더, 운전자 모니터링, 차량 보조, 포터 전용, 기기 하드웨어 |
 | 화면 표시 | 37 | 정보 표시, 경로 표시, 밝기·주행화면, 외부 HUD |
 | 시스템 | 9 | 녹화·전원, 네트워크·지도, 사운드, 소프트웨어 |
 
@@ -355,11 +355,11 @@ GAP 숫자·막대 주변의 넓은 영역을 짧게 눌러도 같은 순서로 
 
 ## 차량·하드웨어
 
-차량·하드웨어에는 검색 전용 운전자 감시 예외 설정을 포함해 41개가 있습니다. 차종, 하네스와 기기 하드웨어 구성을 결정하므로 화면 표시 설정처럼 시험 삼아 켜면 안 됩니다.
+차량·하드웨어에는 검색 전용 운전자 감시 예외 설정을 포함해 42개가 있습니다. 차종, 하네스와 기기 하드웨어 구성을 결정하므로 화면 표시 설정처럼 시험 삼아 켜면 안 됩니다.
 
 | 중분류 | 파라미터 | 용도 |
 |---|---|---|
-| 현대·기아 | `HyundaiCameraSCC`, `IsLdwsCar`, `HapticFeedbackWhenSpeedCamera` | SCC 연결 방식, LDWS 차량과 카메라 구간 햅틱 |
+| 현대·기아 | `HyundaiCameraSCC`, `IsLdwsCar`, `HapticFeedbackWhenSpeedCamera`, `NaviLimitDisplay` | SCC 연결 방식, LDWS 차량, 카메라 구간 햅틱과 계기판 AUTO 녹색 표시 |
 | CANFD·HDA | `CanfdHDA2`, `HyundaiCanfdClusterDirectTx`, `CanfdDebug`, `HDPuse`, `CcncClusterDisplay`, `CcncTrafficBackground` | HDA2 차량, 계기판 직접 송신, 차로변경 깜빡이 자동, CAN FD 디버그·HDP 기능과 CCNC 계기판 표시 옵션 |
 | 레이더 | `EnableRadarTracks`, `RadarTrackFlip`, `EnableCornerRadar`, `CarrotRadarMode`, `CarrotRadarCutInSensitivity` | SCC 레이더, 전방 트랙 좌우 보정, 코너 레이더와 당근레이더 처리·컷인 감도 |
 | 운전자 모니터링 | `DriverMonitoringEnabled`(검색 전용), `DriverMonitoringMode`, `CarrotVisionEnabled`, `MuteDoor`, `MuteSeatbelt` | 운전자 모니터링과 일부 차량 경고음 처리 |
@@ -379,6 +379,8 @@ GAP 숫자·막대 주변의 넓은 영역을 짧게 눌러도 같은 순서로 
 - `HyundaiCameraSCC`: 현대·기아 차량의 롱컨, 크루즈 동기화와 CAN FD 배선 구성에 따라 모드가 달라집니다.
   CAN-FD CameraSCC에서 캐럿 롱컨과 코너레이더가 켜져 있으면, 정상 CAN·D단·브레이크 해제·시속 10.8km 초과 조건에서 꺼진 순정 SCC MAIN을 주기적으로 켜도록 요청합니다. AutoEngage와 캐럿 크루즈 활성 여부에 관계없이 적용하며, MAIN이 이미 켜져 있으면 이 경로의 추가 요청은 끝납니다. SET·재출발 요청에는 기존 캐럿 크루즈 활성 조건이 적용됩니다. CAN-FD CameraSCC에서 캐럿 롱컨을 사용하는 경우 계기판용 순정 SCC MAIN 상태와 캐럿의 활성 선택을 분리해 처리합니다. 조향 활성은 AutoEngage 초기 설정과 기존 운전자 버튼 설정을 따릅니다.
   설정이 `0`이고 차량에 카메라 SCC가 적용되지 않은 상태에서, 이번 onroad의 카메라 버스(bus2, 다중 Panda에서는 해당 카메라 버스)에서 `SCC_CONTROL`(CAN-FD) 또는 `SCC12`(일반 CAN)를 수신하면 CAN 오류 화면에 **CameraSCC 설정을 켜 주세요** 안내가 표시됩니다. 수신 이력에 따른 설정 확인 안내이며 모든 CAN 오류의 원인을 확정하지는 않습니다. 설정을 자동 변경하지 않으며, 기존 제어 해제와 진입 차단은 유지됩니다. 정차 후 차량·배선에 맞는 모드를 설정하고 다음 onroad에서 확인하세요.
+- `NaviLimitDisplay`는 기본으로 꺼져 있습니다. 변경 후 재시작하세요. 일반 CAN 현대·기아 차량에서 카메라 SCC와 오픈파일럿 종방향 제어를 사용하고 순정 계기판에 `AUTO`가 표시될 때 적용됩니다. 운전자 설정속도와 표시속도가 순정 내비 제한속도에 맞으면 `AUTO`와 숫자가 녹색으로, 카메라 감속 중에는 `AUTO`만 녹색으로 표시됩니다. 기존 감속 점멸과 운전자 경고는 유지합니다.
+  - 호환되는 4바이트 `LFAHDA_MFC`, `SCC11`, `Navi_HU`가 필요합니다. CAN-FD, mph, 다른 신호 형식에는 적용되지 않습니다. 순정 AUTO가 꺼지거나 신호가 오래되면 기존 표시로 돌아갑니다. 가감속과 조향은 바뀌지 않습니다.
 - `CanfdHDA2`: HDA2 차량·하네스에서만 활성화합니다. `HyundaiCameraSCC=0`이면 차종의 HDA1 CameraSCC 기본값 대신 순정 HDA2 SCC 연결을 사용합니다. CameraSCC 개조 설정을 켠 경우에는 해당 연결 방식을 유지합니다. 정차 상태에서 차종과 하네스를 확인해 설정하고 재시작하세요.
 - **계기판 CAN 직접 송신** (`HyundaiCanfdClusterDirectTx`): 현대·기아·제네시스 CAN-FD CameraSCC 차량에서 간헐적인 계기판 경고가 발생할 때 기존 직접 송신 방식과 비교하는 설정입니다. 모든 차량에서 기본 꺼짐이며 증상 차량에서 직접 켭니다. 변경 후 기기를 재부팅해야 적용됩니다. 이 설정을 지원하는 Panda 펌웨어가 필요하며, 경고 원인 해결이 검증된 것은 아닙니다.
 ### 깜박이 제어
