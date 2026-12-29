@@ -374,10 +374,12 @@ def put_typed(params: "Params", key: str, value: Any, p: Optional[Dict[str, Any]
 
 
 INTERNAL_SESSION_PARAMS = frozenset({"DriverMonitoringSessionDisabled", "JetsonLegacyUpdatePending"})
-BACKUP_EXCLUDED_PARAMS = frozenset({"DriverMonitoringEnabled", "ModelVSignalDecel", "CarrotResearchMode"})
+BACKUP_EXCLUDED_PARAMS = frozenset({"DriverMonitoringEnabled", "ModelVSignalDecel"})
 
 # Only the local vehicle selector may queue a change for the next boot.
 INTERNAL_SESSION_PARAMS |= {"ManualVehicleSelectionPending"}
+# Keep the retired research opt-in out of legacy backup imports.
+BACKUP_EXCLUDED_PARAMS |= {"CarrotResearchMode"}
 
 
 def filter_param_backup_values(values: dict[str, Any]) -> dict[str, Any]:
