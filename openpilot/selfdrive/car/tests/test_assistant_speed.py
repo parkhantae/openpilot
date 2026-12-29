@@ -10,9 +10,12 @@ from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
 
 
 @pytest.fixture
-def voice(full_helper, tmp_path):  # noqa: F811 - imported pytest fixture
+def voice(full_helper, tmp_path, monkeypatch):  # noqa: F811 - imported pytest fixture
   tmp_path = tmp_path / 'speed'
-  full_helper.assistant_speed = SpeedHarness(tmp_path)
+  # Freshness tests advance their own clock, independent of runner scheduling.
+  tick = 1000.0
+  monkeypatch.setattr(time, 'monotonic', lambda: tick)
+  full_helper.assistant_speed = SpeedHarness(tmp_path, clock=time.monotonic)
   full_helper._cruise_speed_min = 30
   full_helper._cruise_speed_max = 160
   return full_helper, tmp_path
