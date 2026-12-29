@@ -113,7 +113,7 @@ Each entry in `carrot_settings.json` contains:
 | `title` | Title shown in Carrot Web |
 | `descr` | Direction of adjustment, mode numbers, and cautions |
 | `min` / `max` | Allowed range |
-| `unit` | Step used by the `+` and `-` controls |
+| `unit` | Suggested size of one change. In Carrot Web, `+` and `-` move by the `x1` to `x100` shown on the button |
 | `default` | Initial catalog value |
 
 ### The current value comes first
@@ -138,11 +138,11 @@ Ignoring `x0.01`, `x0.001`, `cm`, `km/h`, or `%` can make a value appear one hun
 
 ## Settings map
 
-The current `carrot_settings.json` contains **262 parameters**. The driver-monitoring exception and `NNFF` are search only; the remaining entries appear in these menus:
+The current `carrot_settings.json` contains **261 parameters**. The driver-monitoring exception and `NNFF` are search only; the remaining entries appear in these menus:
 
 | Category | Count | Groups |
 |---|---:|---|
-| Driving control | 160 | Startup and auto, Tesla, buttons and presets, steering, speed and deceleration, Stock Navi (vNAVI), cruise and following gap |
+| Driving control | 159 | Startup and auto, Tesla, buttons and presets, steering, speed and deceleration, Stock Navi (vNAVI), cruise and following gap |
 | ATC · Auto Turn | 14 | General ATC, Stock Navi ATC |
 | Vehicle and hardware | 42 | Hyundai/Kia, CAN FD/HDA, radar, driver monitoring, vehicle assistance, Porter, device hardware |
 | Display | 37 | Information, path, brightness/on-road view, external HUD |
@@ -161,7 +161,7 @@ With **ATC Settings Source** off, stock navigation follows General ATC values; w
 
 ## Driving control
 
-These 148 top-level settings (160 including detail and search-only entries) can affect driving behavior. Change one item at a time.
+These 147 top-level settings (159 including detail and search-only entries) can affect driving behavior. Change one item at a time.
 
 <a id="start-auto"></a>
 ### Startup and auto — 9 settings; Tesla — 6 settings
@@ -315,15 +315,11 @@ Stock-navigation curve deceleration and junction acceleration assistance default
 | [Longitudinal tuning](cruise-gap.md#longitudinal-tuning) | `LongTuningKpV`, `LongTuningKiV`, `LongTuningKf`, `LongActuatorDelay` | Ray EV Comma Pedal applies saved gains; other Hyundai/Kia/Genesis fix/hide `100/0/100`; Toyota/Lexus fix/hide `0/0/100`; VW MEB, including ID.4, applies saved gains |
 | [Following gap](cruise-gap.md#following-gap) | `TFollowGap1` through `TFollowGap4`, `DynamicTFollowLC`, `SpeedTFFactor`, `TFollowDecelBoost` | Gap times, lane-change relief using selected leads, and deceleration margin (default 0%) |
 | [Following responsiveness](cruise-gap.md#lead-response) | `LeadAccelResponse`, `LeadAccelResponseTF1`–`LeadAccelResponseTF4` | Lead-start, acceleration and approach response at every following-distance level |
-| [Carrot cruise](cruise-gap.md#carrot-cruise) | `CruiseEcoControl`, `CruiseCoastingPercent`, `CarrotCruiseMode`, `CarrotResearchMode`, `ParallaxLaneAssist`, `CarrotCruiseDecel`, `CarrotCruiseAtcDecel` | Economy control, coasting margin with a fixed entry reference (default 0%: existing control), and cruise deceleration limits. Standard steering during lane changes or driver input in modes 2 and 3 |
+| [Carrot cruise](cruise-gap.md#carrot-cruise) | `CruiseEcoControl`, `CruiseCoastingPercent`, `CarrotCruiseMode`, `ParallaxLaneAssist`, `CarrotCruiseDecel`, `CarrotCruiseAtcDecel` | Economy control, coasting margin with a fixed entry reference (default 0%: existing control), and cruise deceleration limits. Standard steering during lane changes or driver input in modes 2 and 3 |
 
 [Carrot Cruise Mode](cruise-gap.md#carrot-cruise) 0 keeps standard control. In mode 3, set [LFA Button Mode](buttons-presets.md#button-modes) to 2, then tap and release LFA. Gray **Carrot** on comma four means standby. Engage regular cruise separately. With CarrotPilot controlling speed, the label turns green when Parallax assists, for example on approach to a signal stop or a guided turn.
 
-V4.2.25 highway lane centering requires eligible Parallax steering. Mode 1 and deceleration-only sections exclude it. Review the version and cautions in the [model dialog](carrot-web.md).
-
-**Steering research (Jetson)** is off by default. It supports left-hand-drive vehicles with comma four, a USB-connected Jetson running Springbock NOO v8, Carrot Cruise Mode 1–3 and logging enabled. While parked, open Carrot Web on the same trusted network, go to **Driving → Cruise & Gap → Carrot Cruise**, enable the option and restart both devices with internet access.
-
-During manual steering at 3.6–36 km/h, the study compares steering predictions without sending control commands or uploading results. While parked with ignition off and comma four still powered, use **Tools → Settings → Save steering summary** to download `carrot-steering.json`. It pools up to eight recent summaries. The study file contains counts and error totals, with no footage, audio, location or device ID. Turning the option off stops collection and retains prior summaries. Restart both devices to return to the standard package.
+V4.4.4 highway lane centering requires eligible Parallax steering. Mode 1 and deceleration-only sections exclude it. Review the version and cautions in the [model dialog](carrot-web.md).
 
 `MyDrivingMode` is `1` eco, `2` safe, `3` normal, or `4` high speed. High-speed mode ignores traffic-light control and increases acceleration tendency, so read its behavior before selecting it.
 

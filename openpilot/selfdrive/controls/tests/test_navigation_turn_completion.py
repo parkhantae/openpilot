@@ -12,7 +12,7 @@ def fixture(guard=True, right=True):
     patcher.setattr('openpilot.selfdrive.controls.lib.desire_helper.Params', lambda: NS())
     patcher.setattr('openpilot.selfdrive.controls.lib.desire_helper.CommandReader', lambda *_: NS(read=lambda **_: None))
     dh = DesireHelper(turn_completion_guard=guard)
-  dh._update_params_periodic = lambda: None
+  dh._update_params_periodic = lambda indicator_settings=None: None
   dh._process_sides = lambda *_: None
   for side in (dh.left, dh.right):
     side.dist_to_edge_far = 6.0

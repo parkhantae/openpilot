@@ -310,7 +310,9 @@ class TestNativePorter(unittest.TestCase):
             self.assertFalse(lib.safety_tx_hook(packet(0x4f1,data(0x4f1,button=1))))
 
     def test_conflicting_modes_fail_closed(self):
-        for param in (1024,1025|2,1025|4,1025|8,1025|2048):
+        from opendbc.car.hyundai.values import HyundaiSafetyFlags
+
+        for param in (1024, 1025 | 2, 1025 | 4, 1025 | 8, 1025 | 2048, 1025 | HyundaiSafetyFlags.CLU11_CRUISE_BUTTONS):
             lib.set_safety_hooks(8,param);lib.init_tests()
             self.assertFalse(lib.safety_tx_hook(packet(0x4f1,data(0x4f1,button=1))))
 

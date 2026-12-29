@@ -19,7 +19,7 @@ def helper(supported):
     h = DesireHelper(blinker_lever_supported=supported, turn_completion_guard=True)
   h.frame = 100
   h._update_params_periodic()
-  h._update_params_periodic = lambda: None
+  h._update_params_periodic = lambda indicator_settings=None: None
   h._process_sides = lambda *_: None
   h._check_desire_state = lambda *_: None
   h.maneuver_type = 'lane_change'

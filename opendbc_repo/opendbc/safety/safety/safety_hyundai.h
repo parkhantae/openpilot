@@ -55,6 +55,7 @@ static const CanMsg HYUNDAI_TX_MSGS[] = {
 #define HYUNDAI_SCC12_ADDR_CHECK(scc_bus)                                               \
   {.msg = {{0x421, (scc_bus), 8, .max_counter = 15U, .frequency = 50U}, { 0 }, { 0 }}}, \
 
+static bool hyundai_clu11_cruise_buttons = false;
 static bool hyundai_legacy = false;
 static bool hyundai_cruise_buttons_alt = false;
 static bool hyundai_porter_cc = false;
@@ -400,13 +401,13 @@ static void hyundai_rx_hook(const CANPacket_t *to_push) {
     }
 
     // ACC steering wheel buttons
-    if (addr == 1007) hyundai_cruise_buttons_alt = true; // CASPER_EV: 1007
-    if (addr == 1007) {      
+    // CN7 has an unrelated 0x3EF. Keep Casper EV's alternate source independent of CLU11.
+    if ((addr == 0x3EF) && (GET_LEN(to_push) == 8) && !hyundai_clu11_cruise_buttons) {
+      hyundai_cruise_buttons_alt = true;
       int cruise_button = (GET_BYTE(to_push, 7) >> 4) & 0x07U;
       bool main_button = GET_BIT(to_push, 58U);
       hyundai_common_cruise_buttons_check(cruise_button, main_button);
-    }
-    else if (addr == 0x4F1 && !hyundai_cruise_buttons_alt) {
+    } else if ((addr == 0x4F1) && (GET_LEN(to_push) == 4) && !hyundai_cruise_buttons_alt) {
       int cruise_button = GET_BYTE(to_push, 0) & 0x7U;
       bool main_button = GET_BIT(to_push, 3U);
       hyundai_common_cruise_buttons_check(cruise_button, main_button);
@@ -750,6 +751,14 @@ static int hyundai_fwd_hook(CANPacket_t* to_send) {
   return bus_fwd;
 }
 
+static void hyundai_init_cruise_buttons(uint16_t param) {
+  // Classic Hyundai hook only. Bit 1024 is reserved for Porter profiles.
+  const uint16_t HYUNDAI_PARAM_CLU11_CRUISE_BUTTONS = 16U;
+  hyundai_clu11_cruise_buttons = GET_FLAG(param, HYUNDAI_PARAM_CLU11_CRUISE_BUTTONS);
+  hyundai_cruise_buttons_alt = false;
+  cruise_main_prev = 0;
+}
+
 /* case
   - legacy(on/off) + camera_scc(allways longitudinal on) + longitudinal(scc off)
 */
@@ -852,6 +861,7 @@ static safety_config hyundai_init(uint16_t param) {
   };
 
   hyundai_common_init(param);
+  hyundai_init_cruise_buttons(param);
   // Reset the separate pedal profile before a Porter configuration can return.
   // Its 8192 bit is also Porter MAIN_SET; profile transitions must never make
   // the Porter read an interceptor instead of the stock accelerator signal.
@@ -862,6 +872,7 @@ static safety_config hyundai_init(uint16_t param) {
   hyundai_pedal_interceptor_cruise_blocked = true;
   hyundai_pedal_interceptor_last_rx = 0U;
   hyundai_porter_cc = GET_FLAG(param, 1024U);
+  hyundai_legacy = false;
   hyundai_porter_main_set = hyundai_porter_cc && GET_FLAG(param, 8192U);
   hyundai_porter_set_pair = hyundai_porter_main_set && GET_FLAG(param, 4096U);
   hyundai_porter_single_long = param == 15489U; // Bit128 is classic-Porter-specific; CAN-FD has a separate hook.
@@ -907,7 +918,6 @@ static safety_config hyundai_init(uint16_t param) {
     }
     return BUILD_SAFETY_CFG(porter_rx, porter_tx);
   }
-  hyundai_legacy = false;
   if (GET_FLAG(param, 8192U)) {  // HyundaiSafetyFlags.PEDAL_INTERCEPTOR
     // Respect Carrot's existing LONG/ALLOW_DEBUG policy. The Ray profile is
     // explicit and cannot be selected by ordinary EV/LONG or CAN-FD flags.
@@ -966,6 +976,7 @@ static safety_config hyundai_legacy_init(uint16_t param) {
   };
 
   hyundai_common_init(param);
+  hyundai_init_cruise_buttons(param);
   hyundai_porter_cc = false;
   hyundai_legacy = true;
   hyundai_pedal_interceptor = false;

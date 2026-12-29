@@ -82,7 +82,7 @@ class TestPorterMessagePath(unittest.TestCase):
     for vehicle, configured, expected in (("porter", 87, 89), ("porter", 89, 89),
                                           ("porter", 100, 100), ("other", 87, 87)):
       controller = NS(CP=NS(carFingerprint=vehicle))
-      env = {"self": controller, "Params": lambda configured=configured: NS(get_int=lambda key: configured),
+      env = {"self": controller, "CS": NS(), "Params": lambda configured=configured: NS(get_int=lambda key: configured),
              "CAR": NS(HYUNDAI_PORTER_II_EV="porter"), "porter_steer_request_frames": porter_steer_request_frames}
       exec(code, env)
       self.assertEqual(controller.max_angle_frames, expected)

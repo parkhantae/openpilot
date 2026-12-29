@@ -85,13 +85,15 @@ class HyundaiSafetyFlags(IntFlag):
   CANFD_LKA_STEERING_ALT = 128
   FCEV_GAS = 256
   ALT_LIMITS_2 = 512
+  CLU11_CRUISE_BUTTONS = 16  # Classic Hyundai only; CAN-FD uses this bit for LKA steering.
+  CANFD_CLUSTER_DIRECT_TX = 2048
+  CANFD_SPAS_BLINKERS = 4096  # Retired; reserved, never enable
+  # Porter profile bits. Keep existing safety parameters compatible with Panda.
+  PORTER_CC = 1024
   PORTER_STARTUP_GAS = 32768
   PORTER_MAIN_INITIAL_ON = 16384
   PORTER_MAIN_SET = 8192
-  PORTER_CC = 1024
   PORTER_CLUSTER_SET = 2048  # Classic Porter only; CAN-FD interprets this bit separately.
-  CANFD_CLUSTER_DIRECT_TX = 2048
-  CANFD_SPAS_BLINKERS = 4096  # Retired; reserved, never enable
   PORTER_SET_SINGLE_LONG = 128  # Classic Porter versioned single 120ms profile.
   PORTER_SET_PAIR = 4096  # Classic Porter only; CAN-FD uses a separate hook.
   PEDAL_INTERCEPTOR = 8192  # Ray profile only; Porter uses this bit for MAIN_SET.
