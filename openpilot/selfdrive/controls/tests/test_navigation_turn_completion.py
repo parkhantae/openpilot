@@ -22,9 +22,9 @@ def fixture(guard=True, right=True):
   model.meta.desireState = [0.0, 0.0 if right else 1.0, 1.0 if right else 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
   nav = NS(atcType='turn right' if right else 'turn left', carrotCmdIndex=0, carrotCmd='', carrotArg='')
 
-  def step(angle, *, active=True, valid=True):
+  def step(angle, *, active=True, valid=True, **turn_context):
     state.steeringAngleDeg = angle
-    return dh.update(state, model, active, 0.1, nav, NS(), turn_input_valid=valid)
+    return dh.update(state, model, active, 0.1, nav, NS(), turn_input_valid=valid, **turn_context)
 
   return dh, state, model, nav, step
 
@@ -256,3 +256,40 @@ def test_opposite_abort_does_not_forget_a_previous_aborted_direction():
     nav.atcType, nav.xDistToTurn = cue, -1
     for _ in range(5):
       assert step(0.) == log.Desire.none
+
+
+@pytest.mark.parametrize("map_valid", [False, True])
+def test_successive_same_direction_turn_gets_one_completion_window(monkeypatch, map_valid):
+  dh, _, _, nav, step = fixture(right=False)
+  nav.externalRouteActive = True
+  now = 1.
+  monkeypatch.setattr("openpilot.selfdrive.controls.lib.desire_helper.time.monotonic", lambda: now)
+
+  def drive(angle, distance, *, following=False):
+    nav.xDistToTurn = distance
+    maneuvers = [NS(type="turn", modifier="left", distance=distance)]
+    if following:
+      maneuvers.append(NS(type="turn", modifier="left", distance=44.))
+    return step(angle, atc_valid=True, turn_navigation=(1, maneuvers), turn_map_valid=map_valid, indicator_yaw_rate=0.)
+
+  step(62.)
+  assert step(100.) == log.Desire.turnLeft
+  assert drive(170., 1., following=True) == log.Desire.turnLeft
+  for i in range(1, 63):
+    now = 1. + i * .05
+    result = drive(0., 45. - .25 * i)
+    if i == 10:
+      assert dh.navigation_turn.finished and result == log.Desire.none
+  assert result == (log.Desire.turnLeft if map_valid else log.Desire.none)
+  assert dh.navigation_successor_started is map_valid
+  if map_valid:
+    elapsed = dh.navigation_turn.elapsed
+    now += .05
+    assert drive(0., 29.25) == log.Desire.turnLeft
+    assert dh.navigation_turn.elapsed > elapsed  # Do not reset on every accepted frame.
+    now += .05
+    assert drive(100., 29.) == log.Desire.turnLeft
+    for i in range(4):
+      now += .05
+      result = drive(0., 28.75 - .25 * i)
+    assert result == log.Desire.none
