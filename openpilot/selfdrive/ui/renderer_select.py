@@ -29,10 +29,10 @@ BOOT_STATE = Path('/dev/shm/carrot-onroad.json')  # 재부팅하면 사라진다
 RUNNING = Path('/dev/shm/carrot-onroad.running')
 BOOT_ID = Path('/proc/sys/kernel/random/boot_id')
 
-BIG_SERVICES = ['deviceState', 'pandaStates', 'wideRoadCameraState', 'selfdriveState', 'carControl', 'carrotMan']
-# C4 는 정차 판단(carState), 온보딩의 운전자 확인(driverMonitoringState, driverStateV2), 장착 각도 저장(liveCalibration)을
-# Python 이 한다.
-MICI_SERVICES = [*BIG_SERVICES, 'carState', 'driverMonitoringState', 'driverStateV2', 'liveCalibration']
+# C3 차량 선택 메뉴도 인게이지 전환 때 Park 여부를 읽는다. carState 가 빠지면 그 콜백의 예외로 레거시로 복귀한다.
+BIG_SERVICES = ['deviceState', 'pandaStates', 'wideRoadCameraState', 'selfdriveState', 'carControl', 'carrotMan', 'carState']
+# C4 는 온보딩의 운전자 확인과 장착 각도 저장도 Python 이 한다.
+MICI_SERVICES = [*BIG_SERVICES, 'driverMonitoringState', 'driverStateV2', 'liveCalibration']
 
 _active = False
 

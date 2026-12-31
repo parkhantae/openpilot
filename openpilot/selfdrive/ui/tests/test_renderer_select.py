@@ -135,7 +135,7 @@ def test_an_exception_in_the_ui_reaches_the_native_host(monkeypatch, native):
 
 
 @pytest.mark.parametrize('big, expected', [
-  (True, {'deviceState', 'pandaStates', 'wideRoadCameraState', 'selfdriveState', 'carControl', 'carrotMan'}),
+  (True, {'deviceState', 'pandaStates', 'wideRoadCameraState', 'selfdriveState', 'carControl', 'carrotMan', 'carState'}),
   (False, {'deviceState', 'pandaStates', 'wideRoadCameraState', 'selfdriveState', 'carControl', 'carrotMan',
            'carState', 'driverMonitoringState', 'driverStateV2', 'liveCalibration'}),
 ])
@@ -150,6 +150,65 @@ def test_native_subscriptions(device, monkeypatch, big, expected):
   monkeypatch.setattr(rs, '_active', True)
   services = rs.ui_services(legacy)
   assert set(services) == expected and len(services) == len(expected)
+
+
+@pytest.mark.parametrize('big', [True, False])
+@pytest.mark.parametrize('feedback', ['unseen', 'drive', 'park', 'stale', 'invalid'])
+def test_native_engagement_refreshes_vehicle_menu_without_losing_ui(device, monkeypatch, big, feedback):
+  from openpilot.common.vehicle_selection import selected_vehicle_index, vehicle_selection_parked
+
+  monkeypatch.setitem(sys.modules, 'openpilot.system.ui.lib.application', NS(gui_app=NS(big_ui=lambda: big)))
+  monkeypatch.setattr(rs, '_active', True)
+  services = rs.ui_services([])
+
+  class Messages(dict):
+    pass
+
+  sm = Messages({name: NS() for name in services})
+  for field in ('seen', 'valid', 'updated'):
+    setattr(sm, field, dict.fromkeys(services, True))
+  sm.recv_time = dict.fromkeys(services, 1000.0)
+  sm.frame = 10
+  sm['selfdriveState'] = NS(enabled=False, state='disabled')
+  sm['carControl'] = NS(latActive=False)
+  if 'carState' in services:
+    sm['carState'] = NS(canValid=True, canTimeout=False, standstill=True, gearShifter=feedback,
+                        vEgo=0.0, vEgoRaw=0.0, wheelSpeeds=NS(fl=0.0, fr=0.0, rl=0.0, rr=0.0))
+    sm.seen['carState'] = feedback != 'unseen'
+    sm.valid['carState'] = feedback != 'invalid'
+    sm.recv_time['carState'] -= 1.0 if feedback == 'stale' else 0.0
+
+  # Run the production UIState transition and the menu refresh reached by its
+  # engagement callback, without loading a window or device libraries.
+  def methods(path, class_name, names):
+    tree = ast.parse((UI_DIR / path).read_text(encoding='utf-8'))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name)
+    return [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
+
+  state_methods = methods('ui_state.py', 'UIState', {'engaged', '_update_status'})
+  refresh = methods('layouts/settings/toggles.py', 'TogglesLayout', {'_refresh_vehicle_selection'})
+  control_states = NS(preEnabled='preEnabled', overriding='overriding')
+  scope = {'log': NS(SelfdriveState=NS(OpenpilotState=control_states)),
+           'UIStatus': NS(OVERRIDE='override', ENGAGED='engaged', DISENGAGED='disengaged')}
+  exec(compile(ast.Module(state_methods, []), 'ui_state.py', 'exec'), scope)
+  state_class = type('State', (), {name: scope[name] for name in ('engaged', '_update_status')})
+  state = state_class()
+  state.started, state._started_prev, state._engaged_prev, state.sm = True, True, False, sm
+  state.params = NS(get=lambda key: None, get_bool=lambda key: key == 'IsOnroad')
+  action = NS(enabled=None)
+  action.set_enabled = lambda value: setattr(action, 'enabled', value)
+  menu = NS(_params=state.params, _vehicle_selection=NS(action_item=action))
+  scope.update(ui_state=state, selected_vehicle_index=selected_vehicle_index,
+               vehicle_selection_parked=vehicle_selection_parked, time=NS(monotonic=lambda: 1000.0))
+  exec(compile(ast.Module(refresh, []), 'toggles.py', 'exec'), scope)
+  state._engaged_transition_callbacks = [lambda: scope['_refresh_vehicle_selection'](menu)]
+
+  for enabled in (True, False, True):
+    sm['selfdriveState'].enabled = enabled
+    state._update_status()
+    assert state._engaged_prev == enabled
+    assert action.enabled == (feedback == 'park')
+    assert rs.native_active()
 
 
 def test_success_marks_the_run_and_a_clean_exit_clears_it(device, host):
