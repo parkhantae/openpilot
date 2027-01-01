@@ -89,7 +89,9 @@ class TestPorter2Safety(unittest.TestCase):
 
   def test_stale_sample_does_not_allow_late_set(self):
     self.prime()
-    lib.set_timer(self.offset + 121 * 10000)
+    # Panda keeps the source's 100 ms input age limit; Rust separately
+    # enforces the stricter 8 ms dispatch window before sending a SET.
+    lib.set_timer(self.offset + 131 * 10000)
     self.assertFalse(lib.safety_tx_hook(packet(0x4F1, data(0x4F1, button=2, counter=61))))
 
   def test_ordinary_set_res_require_stock_cruise_and_no_brake(self):
