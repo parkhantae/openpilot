@@ -59,7 +59,11 @@ impl Porter {
         mut cc: car_control::Builder<'_>,
         desired: f64,
     ) -> Result<(), Error> {
-        if config.fingerprint != policy::CAR || !config.pcm_cruise || config.openpilot_long {
+        if config.passive
+            || config.fingerprint != policy::CAR
+            || !config.pcm_cruise
+            || config.openpilot_long
+        {
             return Ok(());
         }
         let cs = &i.car;

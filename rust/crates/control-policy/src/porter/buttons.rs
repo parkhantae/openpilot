@@ -349,6 +349,7 @@ pub struct Cancel {
     pub stats: Stats,
     key: Option<u64>,
     last: Option<f64>,
+    last_press: Option<f64>,
     started: f64,
     next: f64,
     frames: u8,
@@ -418,7 +419,14 @@ impl Cancel {
         }
         if fresh {
             self.key = key;
+            if self
+                .last_press
+                .is_some_and(|t| now - t < PRESS_INTERVAL_S - 1e-9)
+            {
+                return None;
+            }
             self.frames += 1;
+            self.last_press = Some(now);
             return Some(4);
         }
         None

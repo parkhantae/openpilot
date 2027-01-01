@@ -546,6 +546,7 @@ pub(super) mod tests {
             porter_capture: Default::default(),
             porter_sync: Default::default(),
             porter_selected: None,
+            porter_auto_set: false,
             s: CruiseState::new(0, 0, false, false),
             params: openpilot_params::Params::open(&root, "d").unwrap(),
             pcm_cruise: false,

@@ -51,6 +51,19 @@ pub struct Stats {
 mod tests {
     use super::*;
 
+    #[test]
+    fn porter_cancel_respects_press_spacing_when_oem_frames_arrive_early() {
+        let mut cancel = buttons::Cancel::default();
+        let mut positive = Vec::new();
+        for tick in 0..6 {
+            if cancel.update(tick as f64 * 0.01, Some(tick + 1), true, true, true, false) == Some(4)
+            {
+                positive.push(tick);
+            }
+        }
+        assert_eq!(positive, vec![0, 2, 4]);
+    }
+
     fn main_input(tick: u64) -> main_set::Input {
         main_set::Input {
             now: tick as f64 * 0.01,

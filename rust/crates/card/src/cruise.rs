@@ -31,6 +31,7 @@ pub struct CruiseCarrot {
     porter_capture: openpilot_control_policy::porter::pedal::Capture,
     porter_sync: openpilot_control_policy::porter::pedal::SpeedSync,
     porter_selected: Option<f64>,
+    porter_auto_set: bool,
     s: state::CruiseState,
     params: Params,
     pcm_cruise: bool,
@@ -64,6 +65,12 @@ impl CruiseCarrot {
             porter_capture: Default::default(),
             porter_sync: Default::default(),
             porter_selected: None,
+            porter_auto_set: !cp.get_passive()
+                && cp.get_safety_configs()?.iter().any(|s| {
+                    s.get_safety_model() == Ok(car_params::SafetyModel::Hyundai)
+                        && s.get_safety_param()
+                            == openpilot_control_policy::porter::AUTO_SET_PROFILE
+                }),
             s,
             params,
             pcm_cruise: cp.get_pcm_cruise(),
@@ -300,6 +307,7 @@ impl CruiseCarrot {
             cs.get_gas_pressed(),
             cruise.get_enabled(),
             porter
+                && self.porter_auto_set
                 && !blocked
                 && cruise.get_available()
                 && self.s.speed_from_pcm == 0

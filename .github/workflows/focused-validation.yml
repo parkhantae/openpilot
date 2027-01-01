@@ -48,21 +48,40 @@ jobs:
           restore-keys: focused-x86-${{ hashFiles('rust/Cargo.lock') }}-
       - name: Check changed syntax and run focused x86 regressions
         run: |
+          set -euo pipefail
           if [[ "$VALIDATION_BASE" =~ ^0+$ ]]; then
             VALIDATION_BASE=03871f141f3f307715f7e751b4e4ba63aa9b0ac3
           fi
-          python tools/ci/focused_validation.py host --base "$VALIDATION_BASE"
+          if ! python tools/ci/focused_validation.py host --base "$VALIDATION_BASE" > focused-check.log 2>&1; then
+            cat focused-check.log
+            python -c 'from pathlib import Path; s="\n".join(Path("focused-check.log").read_text(errors="replace").splitlines()[-60:]); print("::error title=Focused validation failed::"+s.replace("%","%25").replace("\n","%0A").replace("\r","%0D"))'
+            exit 1
+          fi
+          cat focused-check.log
       - name: Porter Rust policy and native Hyundai binding
         if: github.ref_name == 'porter2' || github.base_ref == 'porter2'
         run: |
+          set -euo pipefail
+          # Keep a bounded failure excerpt in the Checks API as well as logs.
+          # Some clients cannot download the Actions log storage redirect.
+          on_error() {
+            python - <<'PY'
+          from pathlib import Path
+          p = Path('porter-check.log')
+          detail = '\n'.join(p.read_text(errors='replace').splitlines()[-60:]) if p.exists() else 'Porter check setup failed'
+          detail = detail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print('::error title=Porter validation failed::' + detail)
+          PY
+          }
+          trap on_error ERR
           sudo apt-get update -qq
           sudo apt-get install -y capnproto libdbus-1-dev
-          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-control-policy --lib porter
-          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-card --lib porter
-          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd --lib porter
-          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-soundd --lib porter
-          cargo check --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd -p openpilot-plannerd -p openpilot-selfdrived
-          python -m pytest -q -c /dev/null --confcutdir=opendbc_repo/opendbc/safety/tests opendbc_repo/opendbc/safety/tests/test_hyundai_porter2.py
+          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-control-policy --lib porter 2>&1 | tee porter-check.log
+          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-card --lib porter 2>&1 | tee porter-check.log
+          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd --lib porter 2>&1 | tee porter-check.log
+          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-soundd --lib porter 2>&1 | tee porter-check.log
+          cargo check --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd -p openpilot-plannerd -p openpilot-selfdrived 2>&1 | tee porter-check.log
+          python -m pytest -q -c /dev/null --confcutdir=opendbc_repo/opendbc/safety/tests opendbc_repo/opendbc/safety/tests/test_hyundai_porter2.py 2>&1 | tee porter-check.log
       - uses: ./.github/actions/job-temp
         if: always()
         with: {cleanup: 'true'}

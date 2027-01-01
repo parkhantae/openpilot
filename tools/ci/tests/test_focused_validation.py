@@ -58,6 +58,12 @@ class DeviceAcceptanceTests(unittest.TestCase):
       events = data.get('on', data.get(True, {}))
       if path.name in ('focused-validation.yml', 'user-docs.yaml'):
         self.assertNotIn('workflow_dispatch', events, path.name)
+      elif path.name in ('joongyu-prebuilt.yml', 'carrot-web.yaml'):
+        # The optimized source ships its existing delivery/preflight workflows.
+        # Neither runs on this fork's Porter branch or its pull requests.
+        expected = ['joongyu01/carrot-wip-optimized'] if path.name == 'joongyu-prebuilt.yml' else ['carrot-wip']
+        self.assertEqual(events['push']['branches'], expected, path.name)
+        self.assertFalse({'pull_request', 'schedule', 'workflow_run'} & events.keys(), path.name)
       else:
         self.assertFalse({'push', 'pull_request', 'schedule', 'workflow_run'} & events.keys(), path.name)
 
