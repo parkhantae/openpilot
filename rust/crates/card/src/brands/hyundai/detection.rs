@@ -72,6 +72,18 @@ pub fn detect(input: DetectionInput<'_>) -> Detection {
         flags &= !f::CAMERA_SCC;
     }
     let bus = CanBus::fingerprint(fp, hda2 > 0, camera_scc);
+    if candidate == openpilot_control_policy::porter::CAR {
+        return Detection {
+            flags: flags & !f::CAMERA_SCC,
+            ext_flags: 0,
+            bsm: contains(fp, 0, 0x58b),
+            radar_unavailable: true,
+            longitudinal: false,
+            safety_model: SafetyModel::Hyundai,
+            safety_param: openpilot_control_policy::porter::PROFILE,
+            bus,
+        };
+    }
     let mut ext_flags = if candidate == "KIA_SORENTO" {
         ext::RADAR_GROUP4
     } else {

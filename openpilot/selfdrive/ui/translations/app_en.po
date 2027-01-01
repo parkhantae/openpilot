@@ -1522,3 +1522,11 @@ msgstr "Driver camera unavailable"
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Monitoring driver controls"
 msgstr "Monitoring driver controls"
+
+#: rust/crates/selfdrived/data/alerts.json
+msgid "Automatic Speed Control Unavailable"
+msgstr "Automatic Speed Control Unavailable"
+
+#: rust/crates/selfdrived/data/alerts.json
+msgid "Buttons Unresponsive · Take Control"
+msgstr "Buttons Unresponsive · Take Control"

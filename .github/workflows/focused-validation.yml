@@ -1,10 +1,10 @@
 name: Focused validation
 on:
   pull_request:
-    branches: [dev, dev-md, main]
+    branches: [dev, dev-md, main, porter2]
     types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
-    branches: [dev, dev-md, main]
+    branches: [dev, dev-md, main, porter2]
 permissions:
   contents: read
 concurrency:
@@ -47,13 +47,28 @@ jobs:
           key: focused-x86-${{ hashFiles('rust/Cargo.lock') }}-${{ github.sha }}
           restore-keys: focused-x86-${{ hashFiles('rust/Cargo.lock') }}-
       - name: Check changed syntax and run focused x86 regressions
-        run: python tools/ci/focused_validation.py host --base "$VALIDATION_BASE"
+        run: |
+          if [[ "$VALIDATION_BASE" =~ ^0+$ ]]; then
+            VALIDATION_BASE=03871f141f3f307715f7e751b4e4ba63aa9b0ac3
+          fi
+          python tools/ci/focused_validation.py host --base "$VALIDATION_BASE"
+      - name: Porter Rust policy and native Hyundai binding
+        if: github.ref_name == 'porter2' || github.base_ref == 'porter2'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y capnproto libdbus-1-dev
+          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-control-policy --lib porter
+          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-card --lib porter
+          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd --lib porter
+          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-soundd --lib porter
+          cargo check --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd -p openpilot-plannerd -p openpilot-selfdrived
+          python -m pytest -q -c /dev/null --confcutdir=opendbc_repo/opendbc/safety/tests opendbc_repo/opendbc/safety/tests/test_hyundai_porter2.py
       - uses: ./.github/actions/job-temp
         if: always()
         with: {cleanup: 'true'}
   device:
     name: device acceptance
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.ref_name != 'porter2' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:

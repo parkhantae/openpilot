@@ -153,6 +153,9 @@ pub struct SettingsFlags {
 }
 
 pub trait Vehicle {
+    fn porter_button_unavailable(&self) -> bool {
+        false
+    }
     fn take_param_writes(&mut self) -> Vec<(String, Vec<u8>)> {
         Vec::new()
     }
@@ -266,6 +269,7 @@ pub struct Card {
     /// Last `CanParserResult` written (canError text2).
     can_parser_result: String,
     pub last_actuators: Message,
+    pub porter_button_unavailable: bool,
     previous_state: Message,
     previous_enabled: bool,
     has_controller: bool,
@@ -313,6 +317,7 @@ impl Card {
             can_packets: Vec::new(),
             can_parser_result: String::new(),
             last_actuators,
+            porter_button_unavailable: false,
             previous_state,
             previous_enabled: false,
             has_controller,

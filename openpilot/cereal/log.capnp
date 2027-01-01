@@ -171,6 +171,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     teslaTrafficStopTakeover @131;
     pandaCanFault @132;
     stockSccFault @133;
+    porterButtonUnavailable @135;
 
     soundsUnavailableDEPRECATED @47;
   }

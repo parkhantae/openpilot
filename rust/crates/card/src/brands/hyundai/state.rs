@@ -121,7 +121,8 @@ impl State {
             config.candidate == "KIA_EV4",
             &settings,
         )?;
-        let main_enabled = setting_int(&settings, "AutoEngage")? == 2;
+        let main_enabled = config.candidate != openpilot_control_policy::porter::CAR
+            && setting_int(&settings, "AutoEngage")? == 2;
         let (gear_message, gear_signal) = if config.flags & f::CANFD != 0 {
             (config.gear_message(), "GEAR")
         } else if config.flags & (f::HYBRID | f::EV) != 0 {
@@ -256,6 +257,9 @@ impl State {
         let [valid, timeout] = self.inputs.validity();
         ret.set_can_valid(valid);
         ret.set_can_timeout(timeout);
+        if self.config.candidate == openpilot_control_policy::porter::CAR {
+            super::porter::update_state(self, ret.reborrow(), super::porter::dispatch_ns(now))?;
+        }
         let pt = &self.inputs.pt;
         let legacy = super::vehicle_gps::supported(&pt.dbc);
         let canfd = super::vehicle_gps::supported_canfd(&pt.dbc);

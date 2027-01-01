@@ -287,6 +287,7 @@ impl Card {
                     io.put_nonblocking(&key, &bytes)?;
                 }
                 let output = result?;
+                self.porter_button_unavailable = vehicle.porter_button_unavailable();
                 vehicle.emit_diagnostics(io)?;
                 self.last_actuators = output.actuators;
                 let applied = io.monotonic_ns();

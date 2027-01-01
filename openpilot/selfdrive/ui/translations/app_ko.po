@@ -1591,3 +1591,11 @@ msgstr "전방 안전 시스템 오류: 차량을 점검하세요"
 
 msgid "comma Connect is disabled"
 msgstr "comma Connect가 꺼져 있습니다"
+
+#: rust/crates/selfdrived/data/alerts.json
+msgid "Automatic Speed Control Unavailable"
+msgstr "자동 가감속 불가"
+
+#: rust/crates/selfdrived/data/alerts.json
+msgid "Buttons Unresponsive · Take Control"
+msgstr "속도 버튼 무응답 · 직접 조작하세요"

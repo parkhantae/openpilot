@@ -85,7 +85,8 @@ impl Planner {
         let signal_mode = crate::signal::transport::Mode::from_parameter(i64::from(
             parameters.integer("SignalAssistMode").unwrap_or(0),
         ));
-        let carrot = CarrotPlanner::new(parameters)?;
+        let mut carrot = CarrotPlanner::new(parameters)?;
+        carrot.porter = config.porter;
         Ok((
             Self {
                 config,

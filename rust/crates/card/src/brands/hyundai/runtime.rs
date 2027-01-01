@@ -226,16 +226,20 @@ impl Hyundai {
             // still gives the ECU back after the Kick was switched off.
             if self.kick.test_status != self.kick_logged {
                 self.kick_logged = self.kick.test_status;
-                self.state.inputs.diagnostics.logs.push(crate::core::VehicleLog {
-                    level: crate::query::DiagnosticLevel::Info,
-                    message: format!(
-                        "hyundai_kick_test status={} direction={} output_ready={} no_lever={}",
-                        self.kick.test_status,
-                        self.kick.direction,
-                        self.kick.output_ready,
-                        self.kick.no_lever
-                    ),
-                });
+                self.state
+                    .inputs
+                    .diagnostics
+                    .logs
+                    .push(crate::core::VehicleLog {
+                        level: crate::query::DiagnosticLevel::Info,
+                        message: format!(
+                            "hyundai_kick_test status={} direction={} output_ready={} no_lever={}",
+                            self.kick.test_status,
+                            self.kick.direction,
+                            self.kick.output_ready,
+                            self.kick.no_lever
+                        ),
+                    });
             }
             if self.state.config.flags & f::CANFD_SPAS_BLINKERS == 0 && self.kick.aprk_running() {
                 spas_sends.extend(self.kick.aprk_blinkers(
@@ -391,6 +395,14 @@ impl Hyundai {
     pub fn take_logs(&mut self) -> Vec<crate::core::VehicleLog> {
         let mut logs = std::mem::take(&mut self.state.inputs.diagnostics.logs);
         logs.append(&mut self.controller.steering.logs);
+        if self.state.config.candidate == openpilot_control_policy::porter::CAR {
+            if let Some(message) = self.controller.porter.diagnostic() {
+                logs.push(crate::core::VehicleLog {
+                    level: crate::query::DiagnosticLevel::Info,
+                    message,
+                });
+            }
+        }
         logs
     }
     pub fn take_warnings(&mut self) -> Vec<String> {

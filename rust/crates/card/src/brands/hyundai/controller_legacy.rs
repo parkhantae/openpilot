@@ -50,7 +50,18 @@ pub fn messages(
         }
         c.lkas_active = true;
     }
-    if !config.longitudinal {
+    if config.candidate == openpilot_control_policy::porter::CAR {
+        if let Some(clu) = captures.get("clu11") {
+            result.extend(c.porter.messages(
+                &mut c.writer,
+                state,
+                cc,
+                &c.settings,
+                clu,
+                c.dispatch_monotonic_ns,
+            )?);
+        }
+    } else if !config.longitudinal {
         result.extend(c.buttons.messages(
             &mut c.writer,
             (cc, state),

@@ -171,6 +171,7 @@ pub struct Pose {
 }
 #[derive(Default)]
 pub struct Inputs {
+    pub porter: crate::porter::Feedback,
     pub startup: openpilot_control_policy::lateral_readiness::State,
     pub car: CarState,
     pub live: LiveParameters,

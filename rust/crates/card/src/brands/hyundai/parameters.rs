@@ -254,6 +254,20 @@ pub fn parameters(input: ParamsInput<'_>) -> Result<Builder<HeapAllocator>, Erro
             safety.reborrow_as_reader().get_safety_param() | flags::safety::CLASSIC_CGW_BLINKER,
         );
     }
+    if input.candidate == openpilot_control_policy::porter::CAR {
+        cp.set_openpilot_longitudinal_control(false);
+        cp.set_alpha_longitudinal_available(false);
+        cp.set_pcm_cruise(true);
+        cp.set_radar_unavailable(true);
+        cp.set_flags(cp.reborrow_as_reader().get_flags() & !flags::CAMERA_SCC);
+        let mut safety = cp.reborrow().init_safety_configs(1).get(0);
+        safety.set_safety_model(SafetyModel::Hyundai);
+        safety.set_safety_param(if input.settings.get_bool("PorterAutoSetMain")? {
+            openpilot_control_policy::porter::AUTO_SET_PROFILE
+        } else {
+            openpilot_control_policy::porter::PROFILE
+        });
+    }
     vehicle_params::finish(
         cp,
         input.settings,
@@ -271,17 +285,47 @@ mod kick_no_lever_tests {
     /// Tucson HDA1 (cb9c2a66, route 00000441 seg 8): stock SPAS, no 0x3C1.
     fn tucson(lever: Option<usize>) -> Vec<(u8, Vec<(u32, usize)>)> {
         let mut bus0: Vec<(u32, usize)> = vec![
-            (0x45, 24), (0x4a, 32), (0x5a, 32), (0x60, 32), (0x65, 32), (0xa0, 24), (0xb0, 32),
-            (0xea, 24), (0xfa, 32), (0x105, 32), (0x10a, 32), (0x120, 32), (0x130, 16),
-            (0x145, 32), (0x165, 24), (0x16a, 32), (0x175, 24), (0x1aa, 16), (0x1ba, 24),
-            (0x1cf, 8), (0x1f5, 32), (0x2b0, 32), (0x386, 8), (0x413, 8), (0x4b9, 8), (0x500, 32),
+            (0x45, 24),
+            (0x4a, 32),
+            (0x5a, 32),
+            (0x60, 32),
+            (0x65, 32),
+            (0xa0, 24),
+            (0xb0, 32),
+            (0xea, 24),
+            (0xfa, 32),
+            (0x105, 32),
+            (0x10a, 32),
+            (0x120, 32),
+            (0x130, 16),
+            (0x145, 32),
+            (0x165, 24),
+            (0x16a, 32),
+            (0x175, 24),
+            (0x1aa, 16),
+            (0x1ba, 24),
+            (0x1cf, 8),
+            (0x1f5, 32),
+            (0x2b0, 32),
+            (0x386, 8),
+            (0x413, 8),
+            (0x4b9, 8),
+            (0x500, 32),
         ];
         if let Some(size) = lever {
             bus0.push((0x3c1, size));
         }
         let bus2 = vec![
-            (0xcb, 24), (0x12a, 16), (0x160, 16), (0x161, 32), (0x162, 32), (0x1a0, 32),
-            (0x1b5, 32), (0x1e0, 16), (0x1fa, 32), (0x200, 8),
+            (0xcb, 24),
+            (0x12a, 16),
+            (0x160, 16),
+            (0x161, 32),
+            (0x162, 32),
+            (0x1a0, 32),
+            (0x1b5, 32),
+            (0x1e0, 16),
+            (0x1fa, 32),
+            (0x200, 8),
         ];
         vec![(0, bus0), (1, vec![(0x210, 32)]), (2, bus2)]
     }
@@ -301,7 +345,9 @@ mod kick_no_lever_tests {
         let settings = Params::open(temp.path(), "d").unwrap();
         settings.put("HyundaiCameraSCC", b"1").unwrap();
         settings.put_bool("CanfdBlinkerKick", kick).unwrap();
-        settings.put_bool("CanfdBlinkerKickNoLever", no_lever).unwrap();
+        settings
+            .put_bool("CanfdBlinkerKickNoLever", no_lever)
+            .unwrap();
         settings
             .put("CanfdBlinkerKickMode", mode.to_string().as_bytes())
             .unwrap();
@@ -314,9 +360,14 @@ mod kick_no_lever_tests {
             settings: &settings,
         })
         .unwrap();
-        let cp = message.get_root_as_reader::<car_params::Reader<'_>>().unwrap();
+        let cp = message
+            .get_root_as_reader::<car_params::Reader<'_>>()
+            .unwrap();
         let configs = cp.get_safety_configs().unwrap();
-        (configs.get(configs.len() - 1).get_safety_param(), cp.get_ext_flags())
+        (
+            configs.get(configs.len() - 1).get_safety_param(),
+            cp.get_ext_flags(),
+        )
     }
 
     const KICK: u16 = flags::safety::CANFD_BLINKER_KICK;
@@ -342,7 +393,11 @@ mod kick_no_lever_tests {
     fn a_car_with_a_lever_keeps_the_verified_lever_kick() {
         let (param, ext) = run(&tucson(Some(8)), true, true);
         assert_ne!(param & KICK, 0);
-        assert_eq!(ext & NO_LEVER, 0, "a verified lever: never the no-lever path");
+        assert_eq!(
+            ext & NO_LEVER,
+            0,
+            "a verified lever: never the no-lever path"
+        );
         // 0x3C1 of another size (EV4: 24 bytes): neither path.
         let (param, ext) = run(&tucson(Some(24)), true, true);
         assert_eq!(param & KICK, 0);
@@ -376,17 +431,36 @@ mod kick_no_stock_tests {
     /// no lever message (bus 1 0x3A5-0x3C4 are 24-byte radar tracks).
     fn niro(stock_spas: bool) -> Vec<(u8, Vec<(u32, usize)>)> {
         let mut bus0: Vec<(u32, usize)> = vec![
-            (0x4a, 32), (0x60, 32), (0x65, 32), (0x70, 32), (0xa0, 24), (0xea, 24), (0xfa, 32),
-            (0x105, 32), (0x10a, 32), (0x120, 32), (0x145, 32), (0x175, 24), (0x1aa, 16),
-            (0x1cf, 8), (0x2b0, 32), (0x413, 8),
+            (0x4a, 32),
+            (0x60, 32),
+            (0x65, 32),
+            (0x70, 32),
+            (0xa0, 24),
+            (0xea, 24),
+            (0xfa, 32),
+            (0x105, 32),
+            (0x10a, 32),
+            (0x120, 32),
+            (0x145, 32),
+            (0x175, 24),
+            (0x1aa, 16),
+            (0x1cf, 8),
+            (0x2b0, 32),
+            (0x413, 8),
         ];
         if stock_spas {
             bus0.extend([(0x165, 24), (0x16a, 32)]);
         }
         let bus1 = (0x3a5..=0x3c4).map(|a| (a, 24)).collect();
         let bus2 = vec![
-            (0x11a, 16), (0x12a, 16), (0x160, 16), (0x1a0, 32), (0x1b5, 32), (0x1e0, 16),
-            (0x1fa, 32), (0x200, 8),
+            (0x11a, 16),
+            (0x12a, 16),
+            (0x160, 16),
+            (0x1a0, 32),
+            (0x1b5, 32),
+            (0x1e0, 16),
+            (0x1fa, 32),
+            (0x200, 8),
         ];
         vec![(0, bus0), (1, bus1), (2, bus2)]
     }
@@ -396,7 +470,9 @@ mod kick_no_stock_tests {
         let settings = Params::open(temp.path(), "d").unwrap();
         settings.put("HyundaiCameraSCC", b"1").unwrap();
         settings.put_bool("CanfdBlinkerKick", kick).unwrap();
-        settings.put_bool("CanfdBlinkerKickNoStock", no_stock).unwrap();
+        settings
+            .put_bool("CanfdBlinkerKickNoStock", no_stock)
+            .unwrap();
         settings.put_bool("CanfdBlinkerControl", true).unwrap();
         let message = parameters(ParamsInput {
             candidate: "KIA_NIRO_HEV_2ND_GEN",
@@ -407,7 +483,9 @@ mod kick_no_stock_tests {
             settings: &settings,
         })
         .unwrap();
-        let cp = message.get_root_as_reader::<car_params::Reader<'_>>().unwrap();
+        let cp = message
+            .get_root_as_reader::<car_params::Reader<'_>>()
+            .unwrap();
         let configs = cp.get_safety_configs().unwrap();
         (
             configs.get(configs.len() - 1).get_safety_param(),
@@ -427,7 +505,10 @@ mod kick_no_stock_tests {
         let (param, ext, lease_setting) = run(&fp, true, true);
         assert_ne!(param & KICK, 0);
         assert_eq!(param & LEASE, 0, "panda's Kick needs the lease off");
-        assert!(!lease_setting, "CanfdBlinkerControl switched off for the Kick");
+        assert!(
+            !lease_setting,
+            "CanfdBlinkerControl switched off for the Kick"
+        );
         assert_eq!(ext & (NO_STOCK | NO_LEVER), NO_STOCK | NO_LEVER);
         for (kick, no_stock) in [(true, false), (false, true)] {
             let (param, ext, _) = run(&fp, kick, no_stock);
@@ -485,7 +566,9 @@ mod classic_cgw_tests {
             settings: &settings,
         })
         .unwrap();
-        let cp = message.get_root_as_reader::<car_params::Reader<'_>>().unwrap();
+        let cp = message
+            .get_root_as_reader::<car_params::Reader<'_>>()
+            .unwrap();
         let configs = cp.get_safety_configs().unwrap();
         configs.get(configs.len() - 1).get_safety_param()
     }
@@ -502,7 +585,12 @@ mod classic_cgw_tests {
         // No 8-byte CGW1 on bus 0: never.
         let without: Vec<_> = fp
             .iter()
-            .map(|(bus, ids)| (*bus, ids.iter().copied().filter(|(a, _)| *a != 0x541).collect()))
+            .map(|(bus, ids)| {
+                (
+                    *bus,
+                    ids.iter().copied().filter(|(a, _)| *a != 0x541).collect(),
+                )
+            })
             .collect();
         assert_eq!(param("HYUNDAI_IONIQ_PHEV", &without, true) & bit, 0);
     }
@@ -510,7 +598,10 @@ mod classic_cgw_tests {
     #[test]
     fn never_on_a_canfd_car() {
         // CAN-FD ids plus an 8-byte 0x541 on bus 0: the switch is ignored.
-        let fp = vec![(0, vec![(0x541, 8), (0x1ba, 32), (0x3c1, 8), (0x413, 8)]), (2, vec![])];
+        let fp = vec![
+            (0, vec![(0x541, 8), (0x1ba, 32), (0x3c1, 8), (0x413, 8)]),
+            (2, vec![]),
+        ];
         assert_eq!(
             param("HYUNDAI_IONIQ_5_PE", &fp, true) & flags::safety::CLASSIC_CGW_BLINKER,
             0

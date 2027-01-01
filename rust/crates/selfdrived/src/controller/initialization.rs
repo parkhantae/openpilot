@@ -79,8 +79,16 @@ impl Controller {
         } else if config.passive {
             events.add(EventName::DashcamMode, true);
         }
+        let mut car_events = CarSpecificEvents::new(config.car.clone());
+        car_events.porter = matches!(config.car.brand, crate::car_specific::Brand::Hyundai)
+            && config.car.pcm_cruise
+            && !config.car.openpilot_longitudinal_control
+            && config.safety.iter().any(|c| {
+                c.model == openpilot_cereal::car_capnp::car_params::SafetyModel::Hyundai
+                    && matches!(c.parameter, 32769 | 47233)
+            });
         Ok(Self {
-            car_events: CarSpecificEvents::new(config.car.clone()),
+            car_events,
             config,
             mode,
             pose_calibrator: PoseCalibrator::default(),

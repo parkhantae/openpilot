@@ -77,6 +77,19 @@ impl CarrotPlanner {
                 {
                     gaps[index] = parameters.float(key)? / 100.;
                 }
+                if self.porter && parameters.integer("PorterGapUse")? != 0 {
+                    for (index, key) in ["PorterGap1", "PorterGap2", "PorterGap3", "PorterGap4"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        gaps[index] = openpilot_control_policy::porter::lead::gap_time(
+                            index + 1,
+                            true,
+                            parameters.integer(key)?,
+                            None,
+                        );
+                    }
+                }
                 if gaps.iter().all(|gap| gap.is_finite() && *gap > 0.) {
                     self.config.gaps.gaps = gaps;
                 }

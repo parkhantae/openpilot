@@ -60,7 +60,7 @@ impl Steering {
         if !requested_torque.is_finite() {
             return Err(Error::Numeric);
         }
-        let torque = if lat {
+        let mut torque = if lat {
             settings.limits.driver_limit(
                 requested_torque.round_ties_even(),
                 self.torque,
@@ -69,6 +69,22 @@ impl Steering {
         } else {
             0.
         };
+        if lat && state.config.candidate == openpilot_control_policy::porter::CAR {
+            let driver = f64::from(cs.get_steering_torque());
+            let lower = 0.0_f64
+                .min((-512.0_f64).max(
+                    -512. + (driver - settings.limits.allowance) * settings.limits.multiplier,
+                ));
+            let upper = 0.0_f64.max(
+                512.0_f64
+                    .min(512. + (driver + settings.limits.allowance) * settings.limits.multiplier),
+            );
+            if self.torque < lower {
+                torque = torque.max((self.torque + 10.).min(lower));
+            } else if self.torque > upper {
+                torque = torque.min((self.torque - 10.).max(upper));
+            }
+        }
         let request = limits::fault_avoidance(
             f64::from(cs.get_steering_angle_deg()).abs() >= 85.,
             lat,

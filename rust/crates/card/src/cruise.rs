@@ -28,6 +28,9 @@ use openpilot_params::Params;
 use std::path::Path;
 
 pub struct CruiseCarrot {
+    porter_capture: openpilot_control_policy::porter::pedal::Capture,
+    porter_sync: openpilot_control_policy::porter::pedal::SpeedSync,
+    porter_selected: Option<f64>,
     s: state::CruiseState,
     params: Params,
     pcm_cruise: bool,
@@ -58,6 +61,9 @@ impl CruiseCarrot {
             params.get_bool("SoftHoldOnCancel")?,
         );
         Ok(Self {
+            porter_capture: Default::default(),
+            porter_sync: Default::default(),
+            porter_selected: None,
             s,
             params,
             pcm_cruise: cp.get_pcm_cruise(),
@@ -252,6 +258,56 @@ impl CruiseCarrot {
         if cc.get_enabled() {
             self.s._cruise_ready = false;
         }
+        let porter = self.fingerprint == openpilot_control_policy::porter::CAR
+            && self.pcm_cruise
+            && !self.openpilot_longitudinal;
+        let manual =
+            !cs.get_button_events()?.is_empty() || self.assistant_speed.speed_action_active();
+        let blocked = !cs.get_can_valid()
+            || cs.get_can_timeout()
+            || cs.get_acc_faulted()
+            || cs.get_gear_shifter()? != car_state::GearShifter::Drive
+            || cs.get_brake_pressed()
+            || cs.get_brake_hold_active()
+            || cs.get_parking_brake()
+            || cc.get_cruise_control()?.get_cancel()
+            || manual;
+        let release = self.porter_capture.observe(
+            now,
+            cs.get_gas_pressed(),
+            porter
+                && cc.get_enabled()
+                && cruise.get_enabled()
+                && cruise.get_available()
+                && !blocked
+                && self.s.speed_from_pcm == 0
+                && self.s.auto_gas_sync_speed > 0
+                && !self.s.disengage_on_accelerator,
+        );
+        if !porter || blocked || !cc.get_enabled() || !cruise.get_enabled() || cs.get_gas_pressed()
+        {
+            self.porter_selected = None;
+        }
+        if release
+            && (30. ..=160.).contains(&self.s.v_ego_kph_set)
+            && self.s.v_ego_kph_set >= f64::from(cruise.get_speed()) * 3.6 + 1. - 1e-5
+        {
+            self.porter_selected = Some(self.s.v_ego_kph_set);
+            self.s._gas_tok = false;
+        }
+        let confirmed = self.porter_sync.update(
+            now,
+            cs.get_gas_pressed(),
+            cruise.get_enabled(),
+            porter
+                && !blocked
+                && cruise.get_available()
+                && self.s.speed_from_pcm == 0
+                && self.params.get_bool("PorterAutoSetMain")?,
+            cc.get_cruise_control()?.get_resume(),
+            f64::from(cs.get_v_ego_cluster()) * 3.6,
+            f64::from(cruise.get_speed()) * 3.6,
+        );
         let previous_lat_enabled = self.s._lat_enabled;
         let mut speed = self.update_buttons(cs, cc.get_enabled(), self.s.v_cruise_kph, now)?;
         self.update_standstill_gas_tap(cs, cc.get_enabled() && control_fresh, now)?;
@@ -283,6 +339,16 @@ impl CruiseCarrot {
             self.s._cruise_ready = false;
         } else if self.s._activate_cruise < 0 {
             self.s._cruise_ready = self.s._activate_cruise == -2;
+        }
+        if let Some(selected) = self.porter_selected {
+            speed = Number::float(if release {
+                selected
+            } else {
+                speed.value.min(selected)
+            });
+        }
+        if let Some(confirmed) = confirmed {
+            speed = Number::float(confirmed);
         }
         if cruise.get_available() {
             if !self.s.cruise_state_available_last {

@@ -54,6 +54,8 @@ pub enum Error<E> {
 
 #[derive(Serialize)]
 pub struct CarSpecificEvents {
+    #[serde(skip)]
+    pub(crate) porter: bool,
     #[serde(rename = "CP")]
     cp: CarParams,
     steering_unpressed: u64,
@@ -79,6 +81,7 @@ pub struct CarSpecificEvents {
 impl CarSpecificEvents {
     pub fn new(cp: CarParams) -> Self {
         Self {
+            porter: false,
             cp,
             steering_unpressed: 0,
             low_speed_alert: false,

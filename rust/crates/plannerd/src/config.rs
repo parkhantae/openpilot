@@ -4,6 +4,7 @@ use openpilot_cereal::car_capnp::car_params;
 use openpilot_control_policy::math::maximum;
 
 pub struct Config {
+    pub porter: bool,
     pub brand: String,
     pub longitudinal: longitudinal_planner::Vehicle,
     pub lateral: lateral_planner::Vehicle,
@@ -22,6 +23,9 @@ impl Config {
             && !cp.get_dashcam_only()
             && cp.get_flags() & crate::tesla_traffic_stop::CAN_TRAFFIC_STOP != 0;
         Ok(Self {
+            porter: cp.get_car_fingerprint()?.to_str()? == openpilot_control_policy::porter::CAR
+                && cp.get_pcm_cruise()
+                && !cp.get_openpilot_longitudinal_control(),
             brand,
             longitudinal: longitudinal_planner::Vehicle {
                 longitudinal_control: cp.get_openpilot_longitudinal_control(),

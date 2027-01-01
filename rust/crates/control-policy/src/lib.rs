@@ -14,6 +14,7 @@ pub mod numerics;
 pub mod numpy_exp;
 pub mod over_line;
 pub mod pid;
+pub mod porter;
 pub mod similarity;
 pub mod stopping;
 pub mod vehicle;

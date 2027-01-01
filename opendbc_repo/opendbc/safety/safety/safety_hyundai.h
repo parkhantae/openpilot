@@ -2,6 +2,9 @@
 
 #include "safety_declarations.h"
 #include "safety_hyundai_common.h"
+#include "safety_hyundai_porter.h"
+
+static bool hyundai_porter_profile = false;
 #include "safety_pedal_interceptor.h"
 
 #define HYUNDAI_LIMITS(steer, rate_up, rate_down) { \
@@ -261,6 +264,7 @@ static bool hyundai_lamp_tx(const CANPacket_t *msg) {
 }
 
 static bool hyundai_rx_tx_hook(const CANPacket_t *to_push, CANPacket_t *to_send) {
+  if (hyundai_porter_profile) { return false; }
   bool send = false;
   if (hyundai_cgw.enabled && hyundai_lamp.pending && (GET_BUS(to_push) == 0) && (GET_ADDR(to_push) == HYUNDAI_LAMP_ADDR)) {
     hyundai_lamp.pending = false;
@@ -305,6 +309,7 @@ static safety_config hyundai_cgw_tx_list(safety_config ret) {
 }
 
 static uint8_t hyundai_get_counter(const CANPacket_t *to_push) {
+  if (hyundai_porter_profile) { return porter_native_hyundai_get_counter(to_push); }
   int addr = GET_ADDR(to_push);
 
   uint8_t cnt = 0;
@@ -326,6 +331,7 @@ static uint8_t hyundai_get_counter(const CANPacket_t *to_push) {
 }
 
 static uint32_t hyundai_get_checksum(const CANPacket_t *to_push) {
+  if (hyundai_porter_profile) { return porter_native_hyundai_get_checksum(to_push); }
   int addr = GET_ADDR(to_push);
 
   uint8_t chksum = 0;
@@ -345,6 +351,7 @@ static uint32_t hyundai_get_checksum(const CANPacket_t *to_push) {
 }
 
 static uint32_t hyundai_compute_checksum(const CANPacket_t *to_push) {
+  if (hyundai_porter_profile) { return porter_native_hyundai_compute_checksum(to_push); }
   if (hyundai_pedal_interceptor && (GET_ADDR(to_push) == 0x201)) {
     return pedal_interceptor_checksum(to_push);
   }
@@ -384,6 +391,7 @@ static uint32_t hyundai_compute_checksum(const CANPacket_t *to_push) {
 }
 
 static void hyundai_rx_hook(const CANPacket_t *to_push) {
+  if (hyundai_porter_profile) { porter_native_hyundai_rx_hook(to_push); return; }
   int bus = GET_BUS(to_push);
   int addr = GET_ADDR(to_push);
 
@@ -472,6 +480,7 @@ uint32_t last_ts_fca12_from_op = 0;
 uint32_t last_ts_lfahda_mfc_from_op = 0;
 
 static bool hyundai_tx_hook(const CANPacket_t *to_send) {
+  if (hyundai_porter_profile) { return porter_native_hyundai_tx_hook(to_send); }
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS = HYUNDAI_LIMITS(512, 10, 10);
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT = HYUNDAI_LIMITS(512, 10, 10);
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT_2 = HYUNDAI_LIMITS(170, 2, 3);
@@ -599,6 +608,7 @@ static bool hyundai_tx_hook(const CANPacket_t *to_send) {
 }
 
 static int hyundai_fwd_hook(CANPacket_t* to_send) {
+  if (hyundai_porter_profile) { return porter_native_hyundai_fwd_hook(to_send); }
   const int bus_num = GET_BUS(to_send);
   const int addr = GET_ADDR(to_send);
 
@@ -743,6 +753,15 @@ static safety_config hyundai_init_carrot(bool legacy_car) {
 
 
 static safety_config hyundai_init(uint16_t param) {
+  // 1024 belongs to ClassicCgwBlinker in this branch. Reserve 32768 only
+  // inside the classic hook for Porter; CAN-FD's separate hook keeps Kick.
+  hyundai_porter_profile = GET_FLAG(param, 32768U);
+  if (hyundai_porter_profile) {
+    hyundai_cgw_init(0U);
+    if (param != 32769U && param != 47233U) { return (safety_config){0}; }
+    return porter_native_hyundai_init((param & ~32768U) | 1024U);
+  }
+
   static const CanMsg HYUNDAI_LONG_TX_MSGS[] = {
     {0x340, 0, 8}, // LKAS11 Bus 0
     {0x4F1, 0, 4}, // CLU11 Bus 0
@@ -823,6 +842,7 @@ static safety_config hyundai_init(uint16_t param) {
 }
 
 static safety_config hyundai_legacy_init(uint16_t param) {
+  hyundai_porter_profile = false;
   // older hyundai models have less checks due to missing counters and checksums
   static RxCheck hyundai_legacy_rx_checks[] = {
     HYUNDAI_COMMON_RX_CHECKS(true)

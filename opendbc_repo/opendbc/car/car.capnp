@@ -631,6 +631,10 @@ struct CarControl {
     latHudState @26: UInt8;  # 0=lat off, 1=laneless, 2=lane mode, 3=angle error > 3 deg for 0.3 s, 4=saturated
     desiredDistance @27: Float32;  # longitudinalPlan.desiredDistance (m): the gap openpilot keeps, cluster target ring
     alertType @28: Text;  # selfdriveState.alertType ("eventName/eventType"): cluster text popups
+    porterAccelReady @29: Bool;  # fresh Porter gap clearance; permits bypass of the extra RES reversal dwell
+    porterRecoveryAllowed @30: Bool;  # fresh car/planner/radar inputs; only constrains the opt-in deceleration retry
+    porterPedalSetSpeed @31: Float32;  # km/h; bounded active-cruise SET capture, not a standby engagement
+    porterPedalSetTime @32: UInt64;  # original driver release carState MONOTONIC timestamp (Rust runtime); never renewed
 
     # not used with the dash, TODO: separate structs for dash UI and device UI
     audibleAlert @5: AudibleAlert;
@@ -709,6 +713,7 @@ struct CarOutput {
   # the CarController are reflected in actuatorsOutput
   # and matches what is sent to the car
   actuatorsOutput @0 :CarControl.Actuators;
+  porterButtonUnavailable @1 :Bool;  # speed matching unavailable or deceleration-only after unanswered requests
 }
 
 # ****** car param ******

@@ -56,7 +56,10 @@ impl CarSpecificEvents {
             (cs.stock_fcw, EventName::StockFcw),
             (cs.stock_aeb, EventName::StockAeb),
             (cs.v_ego > MAX_CTRL_SPEED, EventName::SpeedTooHigh),
-            (cs.cruise_state.non_adaptive, EventName::WrongCruiseMode),
+            (
+                cs.cruise_state.non_adaptive && !self.porter,
+                EventName::WrongCruiseMode,
+            ),
             (
                 cs.brake_hold_active && self.cp.openpilot_longitudinal_control,
                 EventName::BrakeHold,

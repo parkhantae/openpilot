@@ -22,6 +22,7 @@ pub enum Tuning {
     Other,
 }
 pub struct Config {
+    pub porter_auto_set: bool,
     pub fingerprint: String,
     pub brand: String,
     pub flags: u32,
@@ -85,6 +86,11 @@ impl Config {
             }
         }
         Ok(Self {
+            porter_auto_set: cp.get_car_fingerprint()?.to_str().ok()
+                == Some(openpilot_control_policy::porter::CAR)
+                && cp.get_safety_configs()?.iter().any(|c| {
+                    c.get_safety_param() == openpilot_control_policy::porter::AUTO_SET_PROFILE
+                }),
             bus_offset: 4 * (cp.get_safety_configs()?.len() as i32 - 1),
             fingerprint: text(cp.get_car_fingerprint()?)?,
             brand: text(cp.get_brand()?)?,

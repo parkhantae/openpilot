@@ -30,6 +30,7 @@ pub fn init(state: &mut State, io: &mut impl StartupIo) -> Result<(), Error> {
         && config.flags & f::CANFD == 0
         && !pedal
         && !bosch_passive
+        && config.candidate != openpilot_control_policy::porter::CAR
     {
         let result = enable_tracks(
             if config.flags & f::CAMERA_SCC != 0 {

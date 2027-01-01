@@ -4,6 +4,7 @@ use openpilot_params::Params;
 
 #[derive(Clone)]
 pub struct CarConfig {
+    pub porter_profile: u16,
     pub candidate: String,
     pub flags: u32,
     pub ext_flags: u32,
@@ -40,6 +41,16 @@ impl CarConfig {
         let offset = u8::try_from(count.checked_sub(1).ok_or(Error::Numeric)? * 4)
             .map_err(|_| Error::Numeric)?;
         Ok(Self {
+            porter_profile: if cp.get_car_fingerprint()?.to_str()?
+                == openpilot_control_policy::porter::CAR
+            {
+                cp.get_safety_configs()?
+                    .iter()
+                    .find(|c| c.get_safety_model() == Ok(car_params::SafetyModel::Hyundai))
+                    .map_or(0, |c| c.get_safety_param())
+            } else {
+                0
+            },
             candidate: cp.get_car_fingerprint()?.to_str()?.to_owned(),
             flags,
             ext_flags: cp.get_ext_flags(),
@@ -50,6 +61,7 @@ impl CarConfig {
             wheelbase: f64::from(cp.get_wheelbase()),
             steer_ratio: f64::from(cp.get_steer_ratio()),
             kick: !cp.get_passive()
+                && flags & f::CANFD != 0
                 && cp
                     .get_safety_configs()?
                     .iter()
@@ -65,9 +77,10 @@ impl CarConfig {
             kick_no_stock: cp.get_ext_flags() & f::ext::KICK_NO_STOCK != 0,
             classic_cgw: !cp.get_passive()
                 && flags & f::CANFD == 0
-                && cp.get_safety_configs()?.iter().any(|config| {
-                    config.get_safety_param() & f::safety::CLASSIC_CGW_BLINKER != 0
-                }),
+                && cp
+                    .get_safety_configs()?
+                    .iter()
+                    .any(|config| config.get_safety_param() & f::safety::CLASSIC_CGW_BLINKER != 0),
             bus: CanBus::with_offset(
                 offset,
                 flags & f::HDA2 != 0,

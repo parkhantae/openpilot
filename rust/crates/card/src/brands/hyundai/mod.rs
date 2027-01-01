@@ -51,6 +51,7 @@ pub mod parameters;
 pub mod park_assist;
 pub mod parser_inputs;
 pub mod pedal;
+pub mod porter;
 pub mod remote_press;
 mod runtime;
 pub mod settings_float;

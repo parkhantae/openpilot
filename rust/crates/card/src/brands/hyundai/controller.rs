@@ -20,6 +20,8 @@ use openpilot_cereal::car_capnp::{car_control, car_state};
 use std::collections::BTreeMap;
 
 pub struct Controller {
+    pub porter: super::porter::Porter,
+    pub dispatch_monotonic_ns: u64,
     pub frame: u32,
     pub writer: CanWriter,
     /// carrot `hudControl.physicalBlinkerHold`: 0 none, 1 release, 2 left, 3 right.
@@ -58,6 +60,8 @@ pub struct Controller {
 impl Controller {
     pub fn new(state: &State) -> Result<Self, Error> {
         Ok(Self {
+            porter: super::porter::Porter::default(),
+            dispatch_monotonic_ns: 0,
             frame: 0,
             external_hold: 0,
             writer: CanWriter::from_dbc(std::sync::Arc::clone(&state.inputs.pt.dbc)),
@@ -180,6 +184,7 @@ impl Controller {
         state: &mut State,
         input: ApplyInput<'_>,
     ) -> Result<ApplyOutput, Error> {
+        self.dispatch_monotonic_ns = input.monotonic_ns;
         let mut guarded_control = Builder::new_default();
         let mut cc = input.control;
         let mut stand_aside = false;
@@ -219,6 +224,10 @@ impl Controller {
         }
         if self.frame.is_multiple_of(50) {
             self.settings.refresh(&state.settings)?;
+            if state.config.candidate == openpilot_control_policy::porter::CAR {
+                self.settings.max_angle_frames = self.settings.max_angle_frames.max(89);
+                self.settings.limits.max = self.settings.limits.max.min(512.);
+            }
             if let Some(stopping) = &mut self.stopping {
                 stopping.unheld_brake = self.settings.stop_go_assist >= 1;
             }

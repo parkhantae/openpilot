@@ -91,9 +91,17 @@ pub fn publish(
             input,
             command,
             params,
-            cc.init_hud_control(),
+            cc.reborrow().init_hud_control(),
             desired,
             speed,
+        )?;
+        controls.porter.write(
+            &controls.config,
+            input,
+            command,
+            params,
+            cc.reborrow(),
+            desired,
         )?;
     }
     controls.feedback(input, command);

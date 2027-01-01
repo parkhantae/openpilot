@@ -134,6 +134,23 @@ pub fn decode_with_model(state: &State, now: f64, model: Model) -> Result<Inputs
     let cruise = car.get_cruise_state()?;
     let gear = car.get_gear_shifter();
     let entry = lead_entry::Sample::read(state, car, now).unwrap_or_default();
+    let wheels = car.get_wheel_speeds()?;
+    let porter = crate::porter::Feedback {
+        stock: f64::from(cruise.get_speed()) * 3.6,
+        available: cruise.get_available(),
+        faulted: car.get_acc_faulted(),
+        dashboard: f64::from(car.get_v_ego_cluster()) * 3.6,
+        left: f64::from(wheels.get_fl()) * 3.6,
+        right: f64::from(wheels.get_rr()) * 3.6,
+        manual: !car.get_button_events()?.is_empty(),
+        stamp: state.topic("carState")?.log_mono_time,
+        healthy: state.all_checks(&["carState", "longitudinalPlan", "radarState"])?
+            && current_motion(state.topic("carState")?, state.frame(), now)
+            && current_motion(state.topic("longitudinalPlan")?, state.frame(), now)
+            && current_motion(state.topic("radarState")?, state.frame(), now),
+        radar_stamp: state.topic("radarState")?.log_mono_time,
+        follow: f64::from(service!(state, "longitudinalPlan", LongitudinalPlan).get_t_follow()),
+    };
     let car = CarState {
         speed: f64::from(car.get_v_ego()),
         accel: f64::from(car.get_a_ego()),
@@ -298,6 +315,7 @@ pub fn decode_with_model(state: &State, now: f64, model: Model) -> Result<Inputs
         && current(plan_topic)
         && current(state.topic("carState")?);
     let mut input = Inputs {
+        porter,
         startup,
         car,
         live,

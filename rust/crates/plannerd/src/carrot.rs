@@ -78,6 +78,7 @@ pub struct Input<'a> {
 
 #[derive(Debug)]
 pub struct CarrotPlanner {
+    pub porter: bool,
     pub config: Config,
     pub frame: u64,
     params_count: u32,
@@ -175,6 +176,7 @@ impl CarrotPlanner {
             ..Config::default()
         };
         Ok(Self {
+            porter: false,
             config,
             frame: 0,
             params_count: 0,

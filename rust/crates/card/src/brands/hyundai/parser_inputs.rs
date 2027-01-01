@@ -139,6 +139,21 @@ impl Inputs {
         } else {
             pt.add("EMS21", Some(f64::NAN), false, now)?;
         }
+        if config.candidate == openpilot_control_policy::porter::CAR {
+            for (name, frequency) in [
+                ("CLU11", 50.),
+                ("E_EMS11", 100.),
+                ("TCS13", 50.),
+                ("ELECT_GEAR", 100.),
+                ("TCS15", 10.),
+            ] {
+                let address = pt.dbc.message(name)?.address;
+                if !pt.states.contains_key(&address) {
+                    pt.add(name, Some(frequency), false, now)?;
+                }
+                pt.enforce_size(address)?;
+            }
+        }
         let pedal = match super::pedal::configured(&config.candidate, config.flags) {
             Some(profile) => {
                 // Register the configured OEM CC input at its actual receive rate.
@@ -415,6 +430,7 @@ mod tests {
 
     fn canfd(candidate: &str) -> CarConfig {
         CarConfig {
+            porter_profile: 0,
             candidate: candidate.into(),
             flags: f::CANFD,
             ext_flags: 0,

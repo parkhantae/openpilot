@@ -326,7 +326,12 @@ impl CruiseCarrot {
             }
         }
         if self.s._gas_pressed_count > self.s._gas_tok_timer {
-            if cs.get_a_ego() < -0.5 {
+            let porter_sync = self.fingerprint == openpilot_control_policy::porter::CAR
+                && self.pcm_cruise
+                && enabled
+                && cs.get_cruise_state()?.get_enabled()
+                && self.s.auto_gas_sync_speed > 0;
+            if cs.get_a_ego() < -0.5 && !porter_sync {
                 self.control(
                     -1,
                     CancelTimer::Braking,
@@ -538,6 +543,9 @@ pub(super) mod tests {
         let root = std::env::temp_dir().join(format!("card-cruise-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         CruiseCarrot {
+            porter_capture: Default::default(),
+            porter_sync: Default::default(),
+            porter_selected: None,
             s: CruiseState::new(0, 0, false, false),
             params: openpilot_params::Params::open(&root, "d").unwrap(),
             pcm_cruise: false,

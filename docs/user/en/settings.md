@@ -684,3 +684,23 @@ Manual indication projects 0.3s of measured boundary approach, advancing the cen
 After confirmed turn entry, the TBT indicator ends its hold as the wheel returns within ±20 degrees while moving, without waiting for the remaining 30m. Pre-turn traffic-light waits remain held; see [lane changes](lane-change.md) for the entry conditions.
 
 The ATC right lane-change distance uses 0m for off and 50m steps up to 500m. The former ON setting migrates to 250m at restart.
+
+## Porter-only settings in porter2
+
+`porter2` is an experimental port of the Porter features into the Rust runtime of `joongyu01/carrot-wip-optimized`. The ten settings under **Vehicle > Porter Only** apply only to conventional cruise on `HYUNDAI_PORTER_II_EV`. Original Rust startup, identification and other vehicles' settings remain. Device build, boot and vehicle behavior have not been confirmed.
+
+| Setting | Behavior |
+|---|---|
+| `PorterAutoSetMain` | Default OFF. A new accelerator hold of at least one second and release in confirmed MAIN standby requests one SET− press. |
+| `PorterAutoCancelBelow30` | Default OFF. Request CANCEL after the currently required target stays below the threshold for 0.3 seconds. A low future forecast alone does not cancel. |
+| `PorterAutoCancelSpeed` | Low-target cancellation threshold, 10–60 km/h. It does not change the OEM ECU minimum set speed of 30 km/h. |
+| `PorterDecelRetry` | Default OFF. With `CruiseButtonTest3=2`, wait at least three seconds after three unanswered requests and allow one extra deceleration attempt. Automatic acceleration is then blocked. |
+| `PorterGapUse` | ON selects Porter GAP/reaction time; OFF selects common longitudinal GAP. |
+| `PorterGap1` through `PorterGap4` | Defaults 100/130/160/200, range 40–300. 100 means one second. The button policy uses the planner's speed/mode-adjusted interval. |
+| `PorterLeadReactionTime` | 40–80 means 4–8 seconds. Higher values predict approach earlier. Used only with dedicated GAP. |
+
+Restart host and Panda together after changing automatic SET. MAIN tracking starts OFF; switch physical MAIN on after boot. AutoEngage=2 is not evidence that vehicle MAIN is ON. Drive, valid CAN, no brake and dashboard/front-left/rear-right speeds all in 30–160 km/h are required. Each press is limited to six frames/120 ms, with at least 15 ms between positive frames. The next request requires a new pedal action and three seconds since the last transmission. OEM engagement, brake, manual buttons or a new accelerator press interrupt remaining input.
+
+Capturing speed after an accelerator hold of at least one second during active cruise additionally requires `AutoGasSyncSpeed` and permission from lead, navigation and planner limits. The OEM response confirms an actual set-speed change. When automatic button control stops after unanswered requests, the take-control notice repeats its tone once per second and stops with the notice. Higher-priority alerts retain precedence.
+
+These are requests for OEM SET/RES/CANCEL buttons, not direct acceleration/braking or stop-and-go. Successful transmission does not guarantee ECU acceptance. This branch does not copy every map, manual vehicle-switching or HUD-layout modification from `c3-pht-porter`. Check compatibility with the Rust source's required AGNOS `20.8-carrot-bt1` before installation.

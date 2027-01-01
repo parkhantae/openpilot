@@ -42,6 +42,14 @@ impl Playback {
     pub fn update_alert_with_type(&mut self, alert: u16, alert_type: &str) -> Option<u16> {
         let unsupported = alert != 0 && !self.sounds.iter().any(|sound| sound.alert == alert);
         let new_alert = if unsupported { 0 } else { alert };
+        if self.alert == 7
+            && self.alert_type == "porterButtonUnavailable/permanent"
+            && new_alert == 0
+        {
+            self.alert = 0;
+            self.frame = 0;
+            self.alert_type.clear();
+        }
         let played = self.alert == 0
             || self
                 .sounds
@@ -104,11 +112,25 @@ impl Playback {
         // A callback can contain the end of one pass and the start of the next.
         // Only advance the playhead for real samples. The unused tail stays silent.
         let mut written = 0;
+        let porter = self.alert == 7 && self.alert_type == "porterButtonUnavailable/permanent";
+        let period = if porter { len.max(48000) } else { len };
         while written < output.len() {
-            if sound.loops.is_some_and(|limit| self.frame / len >= limit) {
+            if sound
+                .loops
+                .is_some_and(|limit| self.frame / period >= limit)
+            {
                 break;
             }
-            let offset = self.frame % len;
+            let offset = self.frame % period;
+            if offset >= len {
+                let silence = (period - offset).min(output.len() - written);
+                self.frame = self
+                    .frame
+                    .checked_add(silence)
+                    .ok_or(Error::Contract("sample counter overflow"))?;
+                written += silence;
+                continue;
+            }
             let count = (len - offset).min(output.len() - written);
             let next = self
                 .frame
@@ -256,6 +278,28 @@ impl Policy {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn porter_repeat_has_one_second_period_and_stops_with_the_notice() {
+        use super::{Playback, Sound};
+        let mut player = Playback::new(vec![Sound {
+            alert: 7,
+            samples: vec![1.; 2400],
+            loops: None,
+        }]);
+        player.volume = 1.;
+        player.update_alert_with_type(7, "porterButtonUnavailable/permanent");
+        let mut output = vec![0.; 48001];
+        player.render(&mut output).unwrap();
+        assert!(output[..2400].iter().all(|v| *v == 1.));
+        assert!(output[2400..48000].iter().all(|v| *v == 0.));
+        assert_eq!(output[48000], 1.);
+        player.update_alert(0);
+        player.render(&mut output).unwrap();
+        assert!(output.iter().all(|v| *v == 0.));
+        player.update_alert_with_type(7, "anotherAlert/permanent");
+        player.render(&mut output).unwrap();
+        assert!(output.iter().all(|v| *v == 1.));
+    }
     use super::*;
 
     #[test]

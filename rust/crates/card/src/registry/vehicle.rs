@@ -7,6 +7,15 @@ use openpilot_can::Packet;
 use openpilot_cereal::car_capnp::car_state;
 
 impl Vehicle for Interface {
+    fn porter_button_unavailable(&self) -> bool {
+        if let Self::Hyundai(vehicle) = self {
+            vehicle.state.config.candidate == openpilot_control_policy::porter::CAR
+                && vehicle.controller.porter.buttons.unavailable()
+        } else {
+            false
+        }
+    }
+
     fn set_speedcam_context(&mut self, engaged: bool, cruise_kph: f64) {
         if let Self::Hyundai(vehicle) = self {
             vehicle.state.speedcam_engaged = engaged;

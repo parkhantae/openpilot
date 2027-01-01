@@ -204,6 +204,7 @@ pub struct Command {
     pub errors: Vec<String>,
 }
 pub struct Controls {
+    pub porter: crate::porter::Porter,
     pub config: Config,
     pub interface: ControlInterface,
     pub vm: VehicleModel,
@@ -281,6 +282,7 @@ impl Controls {
         let physical_hold = crate::physical_hold::HoldReader::new(&config);
         let lead_entry = config.openpilot_long.then(LeadEntry::controller);
         Ok(Self {
+            porter: crate::porter::Porter::default(),
             config,
             interface,
             vm,

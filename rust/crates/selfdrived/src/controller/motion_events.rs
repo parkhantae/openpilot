@@ -85,6 +85,21 @@ impl Controller {
         _effects: &mut impl Effects,
     ) -> Result<(), Error> {
         let views = Views { state };
+        if self.car_events.porter
+            && self.enabled
+            && cs.get_cruise_state()?.get_enabled()
+            && cs.get_can_valid()
+            && !cs.get_gas_pressed()
+            && !cs.get_brake_pressed()
+        {
+            if let log_capnp::event::Which::CarOutput(output) =
+                state.topic("carOutput")?.event()?.which()?
+            {
+                if state.topic("carOutput")?.valid && output?.get_porter_button_unavailable() {
+                    self.events.add(E::PorterButtonUnavailable, false);
+                }
+            }
+        }
         if !self.config.not_car {
             if state.topic("livePose")?.seen && !views.pose()?.get_posenet_o_k() {
                 self.events.add(E::PosenetInvalid, false);

@@ -30,7 +30,9 @@ pub(super) fn publish(
     let mut event = message.init_root::<event::Builder>();
     event.set_valid(io.subscribers().all_checks(&["carControl"])?);
     event.set_log_mono_time(time(io)?);
-    event.init_car_output().set_actuators_output(
+    let mut car_output = event.reborrow().init_car_output();
+    car_output.set_porter_button_unavailable(card.porter_button_unavailable);
+    car_output.set_actuators_output(
         card.last_actuators
             .get_root_as_reader::<car_control::actuators::Reader>()?,
     )?;

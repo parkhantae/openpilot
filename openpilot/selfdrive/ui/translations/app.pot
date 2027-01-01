@@ -1516,3 +1516,11 @@ msgstr ""
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Park safely before rebooting your device"
 msgstr ""
+
+#: rust/crates/selfdrived/data/alerts.json
+msgid "Automatic Speed Control Unavailable"
+msgstr ""
+
+#: rust/crates/selfdrived/data/alerts.json
+msgid "Buttons Unresponsive · Take Control"
+msgstr ""
