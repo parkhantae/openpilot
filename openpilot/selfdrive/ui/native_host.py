@@ -40,6 +40,7 @@ class EventKind(IntEnum):
   TOUCHED = 4
   EXPERIMENTAL = 5
   BOOKMARK = 6
+  CHANGE_GAP = 7
 
 
 class Config(ctypes.Structure):
@@ -233,8 +234,24 @@ class NativeHost:
       self._road.tap()
     elif kind == EventKind.EXPERIMENTAL:
       _toggle_experimental_mode()
+    elif kind == EventKind.CHANGE_GAP:
+      self._change_gap()
     elif kind == EventKind.BOOKMARK and self._road.bookmark_callback:
       self._road.bookmark_callback()
+
+  def _change_gap(self) -> None:
+    from openpilot.selfdrive.carrot.cruise_gap import change_gap_personality
+
+    state = self._state
+    if not state.started or not self._device.awake or state.CP is None:
+      return
+    sm = state.sm
+    if not sm.all_checks(['carState']) or sm['carState'].vCruiseCluster == -1:
+      return
+    try:
+      change_gap_personality(state.params, state.CP.openpilotLongitudinalControl)
+    except Exception:
+      cloudlog.exception('onroad renderer: failed to change GAP')
 
   def _keep_awake(self) -> None:
     # device.update() 가 이 목록을 보고 화면 꺼짐과 밝기 시간을 다시 센다.

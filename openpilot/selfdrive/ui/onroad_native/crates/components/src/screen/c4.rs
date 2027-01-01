@@ -57,19 +57,35 @@ fn hud_areas(ui: &Ui<'_>, layout: &Layout, lead: Option<&on_road::lead_box::Lead
 }
 
 impl Parts {
-    pub fn draw(&mut self, ui: &Ui<'_>, frame: &Frame<'_>, memory: &mut Memory, scene: &mut Scene) {
+    pub fn draw(
+        &mut self,
+        ui: &Ui<'_>,
+        frame: &Frame<'_>,
+        memory: &mut Memory,
+        scene: &mut Scene,
+    ) -> Option<Rect> {
         let has = |layer| frame.layers.has(layer);
-        if ui.now.drive.started {
-            self.draw_body(ui, frame, memory, scene);
-        } else if has(Layer::Standby) {
-            status::standby::draw(ui, &mut Painter::new(scene));
-        }
+        let gap = if ui.now.drive.started {
+            self.draw_body(ui, frame, memory, scene)
+        } else {
+            if has(Layer::Standby) {
+                status::standby::draw(ui, &mut Painter::new(scene));
+            }
+            None
+        };
         if has(Layer::SideColumn) {
             self.side_column.draw(ui, &mut Painter::new(scene));
         }
+        gap
     }
 
-    fn draw_body(&mut self, ui: &Ui<'_>, frame: &Frame<'_>, memory: &mut Memory, scene: &mut Scene) {
+    fn draw_body(
+        &mut self,
+        ui: &Ui<'_>,
+        frame: &Frame<'_>,
+        memory: &mut Memory,
+        scene: &mut Scene,
+    ) -> Option<Rect> {
         let has = |layer| frame.layers.has(layer);
         self.plot.follow(ui);
         let layout = Layout::new(ui, memory);
@@ -123,6 +139,7 @@ impl Parts {
         if has(Layer::Alert) {
             safety::alert::draw(ui, &memory.cards, p);
         }
+        if has(Layer::GapBar) { layout.speed.gap_hit(ui) } else { None }
     }
 
     fn draw_upper(&mut self, ui: &Ui<'_>, frame: &Frame<'_>, layout: &Layout, p: &mut Painter<'_>) {

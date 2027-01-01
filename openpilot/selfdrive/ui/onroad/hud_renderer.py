@@ -9,7 +9,7 @@ from openpilot.selfdrive.carrot.deceleration_source import (
   external_navigation_connected,
   format_vehicle_navi_junction,
 )
-from openpilot.selfdrive.carrot.cruise_gap import cruise_gap_levels, next_gap_personality, supported_gap_levels
+from openpilot.selfdrive.carrot.cruise_gap import change_gap_personality
 from openpilot.selfdrive.ui.onroad.exp_button import ExpButton
 from openpilot.selfdrive.ui.onroad.gap_touch import GapTouch
 from openpilot.selfdrive.ui.ui_state import device, ui_state, UIStatus
@@ -382,12 +382,8 @@ class HudRenderer(Widget):
       return
     params = ui_state.params
     try:
-      levels = supported_gap_levels(params.get_int("LongitudinalPersonalityMax"))
-      if ui_state.CP.openpilotLongitudinalControl:
-        levels = cruise_gap_levels(params.get_int("CruiseGapLevels"), levels)
-      personality = next_gap_personality(params.get_int("LongitudinalPersonality"), levels)
-      # Commit once per tap so rapid taps read the previous completed selection.
-      params.put_int("LongitudinalPersonality", personality)
+      # Each tap starts from the last completed write, including rapid taps.
+      personality = change_gap_personality(params, ui_state.CP.openpilotLongitudinalControl)
     except Exception:
       return
     self._longitudinal_personality = personality

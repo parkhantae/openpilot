@@ -21,6 +21,7 @@ pub enum Event {
     Failed(Failure),
     Touched,
     Experimental,
+    ChangeGap,
 }
 
 /// 그리는 스레드에 바라는 것.

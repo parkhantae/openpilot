@@ -268,6 +268,40 @@ def test_dialog_on_top_is_drawn_by_raylib(ui):
   assert next(frames) is False
 
 
+def test_modern_gap_event_changes_only_the_gap_and_cycles_from_the_last_write(ui):
+  class Params:
+    values = {'LongitudinalPersonalityMax': 4, 'LongitudinalPersonality': 3}
+    writes = []
+
+    def get_int(self, key):
+      return self.values[key]
+
+    def put_int(self, key, value):
+      self.values[key] = value
+      self.writes.append((key, value))
+
+  class Messages:
+    valid = True
+
+    def all_checks(self, names):
+      return self.valid and names == ['carState']
+
+    def __getitem__(self, topic):
+      assert topic == 'carState'
+      return NS(vCruiseCluster=60)
+
+  device = NS(awake=True)
+  state = NS(started=True, CP=NS(openpilotLongitudinalControl=False), params=Params(), sm=Messages())
+  road = NS(tap=lambda: pytest.fail('GAP must not open the sidebar'))
+  host = NS(_state=state, _device=device, _keep_awake=lambda: None, _road=road)
+  host._change_gap = lambda: nh.NativeHost._change_gap(host)
+  for _ in range(4):
+    nh.NativeHost._handle_event(host, None, nh.EventKind.CHANGE_GAP, 0)
+  state.sm.valid = False
+  nh.NativeHost._handle_event(host, None, nh.EventKind.CHANGE_GAP, 0)
+  assert state.params.writes == [('LongitudinalPersonality', n) for n in (2, 1, 0, 3)]
+
+
 def test_touch_events(ui):
   frames = ui.host().frames(ui.layout)
   next(frames)

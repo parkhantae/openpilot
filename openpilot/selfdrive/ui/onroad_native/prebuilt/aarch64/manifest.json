@@ -3,9 +3,9 @@
   "abi": 3,
   "arch": "aarch64",
   "rust": "1.94.1",
-  "inputs": "786fe38c0885b8c5f58fd109571120513aa8f7a5b1b400070881a5746528db2f",
+  "inputs": "d29f6ea38ea042395f8134432f63772e9adc0924bf193348309c10b7b5f2a50b",
   "shared": "6f10c9a57730e82cc94546729b8d6c5a2672e2d0fabe394378b0e3096c126162",
-  "host": "3feb8bcb7eb4f44237473e75c032f70702fa01087d3035f24d870ccce5e567ec",
+  "host": "6c0840906d29cd07399e5c6d30b9f91bd5beeaef7317380811b1f97cbebde1e0",
   "assets": [
     "fonts/OFL.txt",
     "fonts/PretendardVariable.ttf",
@@ -16,7 +16,7 @@
     "images/experimental.png"
   ],
   "files": {
-    "libcarrot_onroad.so": "c2a1937a38f4967629d68b7a2c7acff18ce1078af5e5c37e5d3def207fcccf2a"
+    "libcarrot_onroad.so": "971619870f394357370d6212b754e51f36e16beb9f8a1b643dc875ab465d425e"
   },
   "messages": {
     "Event": [
@@ -1766,6 +1766,7 @@
       "stockSccLeadFrozen @134",
       "stockSccLeadUnavailable @135",
       "stockFcaFault @136",
+      "porterButtonUnavailable @137",
       "soundsUnavailableDEPRECATED @47"
     ],
     "car.capnp/struct OnroadEventDEPRECATED @0x9b1657f34caf3ad3/enum EventName @0xbaa8c5d505f727de": [
@@ -2004,6 +2005,10 @@
       "latHudState @26:UInt8",
       "desiredDistance @27:Float32",
       "alertType @28:Text",
+      "porterAccelReady @29:Bool",
+      "porterRecoveryAllowed @30:Bool",
+      "porterPedalSetSpeed @31:Float32",
+      "porterPedalSetTime @32:UInt64",
       "audibleAlert @5:AudibleAlert"
     ],
     "car.capnp/struct CarControl/struct HUDControl/enum VisualAlert": [
@@ -2256,7 +2261,8 @@
       "steeringAngleDesiredDeg @9:Float32"
     ],
     "car.capnp/struct CarOutput": [
-      "actuatorsOutput @0:CarControl.Actuators"
+      "actuatorsOutput @0:CarControl.Actuators",
+      "porterButtonUnavailable @1:Bool"
     ],
     "car.capnp/struct CarState": [
       "canValid @26:Bool",

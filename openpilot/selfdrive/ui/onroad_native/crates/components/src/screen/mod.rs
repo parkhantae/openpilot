@@ -97,6 +97,8 @@ impl Screen {
         {
             self.room = room;
             parts.forget_places();
+            self.touch.gap_area = None;
+            self.touch.cancel_gap();
         }
     }
 
@@ -125,10 +127,11 @@ impl Screen {
             .speaking(self.language);
         let road = Rect::new(width - ui.whole_width(), 0.0, ui.whole_width(), height);
         scene.base = Transform { dx: road.x, ..Transform::default() };
-        match &mut self.parts {
+        let gap = match &mut self.parts {
             Parts::C3(parts) => parts.draw(&ui, &frame, &mut self.memory, scene),
             Parts::C4(parts) => parts.draw(&ui, &frame, &mut self.memory, scene),
-        }
+        };
+        self.touch.gap_area = gap.map(|rect| Rect { x: rect.x + road.x, ..rect });
         scene.base = Transform::default();
         self.mark = ui.is_c3().then(|| {
             let corner = CarrotCorner::new(&ui);
@@ -154,11 +157,21 @@ impl Screen {
 
     /// 손가락 하나가 닿거나 움직이거나 떨어졌다. `at`은 화면 px 이다.
     pub fn touch(&mut self, now: &UiSnapshot, press: Press, at: Point) -> Option<Action> {
+        self.touch_at(now, press, at, Some(0))
+    }
+
+    pub fn touch_at(
+        &mut self,
+        now: &UiSnapshot,
+        press: Press,
+        at: Point,
+        time_us: Option<u64>,
+    ) -> Option<Action> {
         if let Some(feedback) = self.impact.touch(now) {
             self.touch.forget();
             return Some(Action::Impact(feedback));
         }
-        let action = self.touch.follow(now, self.device, self.mark, press, at);
+        let action = self.touch.follow(now, self.device, self.mark, press, at, time_us);
         // C4 에서 차량 값이 보이면 첫 탭은 그 이름을 알려주는 데 쓴다.
         if let (Parts::C4(parts), Some(Action::Tapped)) = (&mut self.parts, action)
             && parts.side_column.name_rows(now)
@@ -166,6 +179,11 @@ impl Screen {
             return None;
         }
         action
+    }
+
+    /// A second finger cancels a pending GAP tap.
+    pub fn secondary_touch(&mut self, press: Press) {
+        self.touch.secondary(press);
     }
 
     /// 그리지 않고 쉬는 동안에도 부른다. 주행이 끝나고 새로 시작한 것을 놓치지 않게 한다.
@@ -198,6 +216,39 @@ mod tests {
                 Screen::new(device, "ko").compose(frame, &fonts, &mut scene);
                 assert_eq!((scene.width, scene.height), size(device));
             }
+        }
+    }
+
+    #[test]
+    fn wide_gap_target_uses_the_drawn_layout_and_only_consumes_a_short_tap() {
+        let fonts = fonts();
+        let mut now = UiSnapshot::default();
+        now.drive.started = true;
+        now.car.gap = Some(4);
+        for device in [Device::C3, Device::C4] {
+            let mut screen = Screen::new(device, "ko");
+            let mut scene = Scene::default();
+            let frame = Frame { snapshot: &now, time: 1.0, video: None, layers: Layers::default() };
+            screen.compose(frame, &fonts, &mut scene);
+            let hit = screen.touch.gap_area.expect("displayed GAP has touch bounds");
+            let near_edge = Point::new(hit.right() - 2., hit.center().y);
+            let down = |screen: &mut Screen| screen.touch_at(&now, Press::Down, near_edge, Some(1_000_000));
+            let up = |screen: &mut Screen, time| screen.touch_at(&now, Press::Up, near_edge, time);
+
+            assert_eq!(down(&mut screen), None);
+            assert_eq!(up(&mut screen, Some(1_050_000)), Some(Action::ChangeGap));
+            assert!(!screen.touch.sidebar_open);
+            down(&mut screen);
+            assert_eq!(up(&mut screen, Some(1_500_001)), None);
+            down(&mut screen);
+            screen.touch_at(&now, Press::Move, Point::new(hit.right() + 5., hit.y), Some(1_010_000));
+            assert_eq!(up(&mut screen, Some(1_050_000)), None);
+            down(&mut screen);
+            screen.secondary_touch(Press::Down);
+            screen.secondary_touch(Press::Up);
+            assert_eq!(up(&mut screen, Some(1_050_000)), None);
+            down(&mut screen);
+            assert_eq!(up(&mut screen, None), None);
         }
     }
 

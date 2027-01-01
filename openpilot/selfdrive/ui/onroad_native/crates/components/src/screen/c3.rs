@@ -60,12 +60,18 @@ impl Parts {
         self.traffic_light.forget_place();
     }
 
-    pub fn draw(&mut self, ui: &Ui<'_>, frame: &Frame<'_>, memory: &mut Memory, scene: &mut Scene) {
+    pub fn draw(
+        &mut self,
+        ui: &Ui<'_>,
+        frame: &Frame<'_>,
+        memory: &mut Memory,
+        scene: &mut Scene,
+    ) -> Option<Rect> {
         if !ui.now.drive.started {
             if frame.layers.has(Layer::Standby) {
                 status::standby::draw(ui, &mut Painter::new(scene));
             }
-            return;
+            return None;
         }
         self.plot.follow(ui);
         let mut layout = Layout::new(ui, memory);
@@ -102,6 +108,7 @@ impl Parts {
         if has(Layer::Alert) {
             safety::alert::draw(ui, &memory.cards, p);
         }
+        if has(Layer::GapBar) { layout.speed.gap_hit(ui) } else { None }
     }
 
     /// 큰 카드가 뜨면 상태 줄이, 전체 화면 경고면 나머지도 비킨다.

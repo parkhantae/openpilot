@@ -36,6 +36,7 @@ enum {
   CARROT_ONROAD_EVENT_TOUCHED = 4,       // 네이티브의 버튼·밀기·충격 안내가 쓰지 않은 탭이 끝남. C4 는 홈으로 간다
   CARROT_ONROAD_EVENT_EXPERIMENTAL = 5,  // 실험 모드 바꾸기. 허용 조건은 Python 이 확인한다
   CARROT_ONROAD_EVENT_BOOKMARK = 6,      // 북마크. 기존 UI 가 밀기를 꺼 두어 지금은 보내지 않는다
+  CARROT_ONROAD_EVENT_CHANGE_GAP = 7,    // Short tap on the gap bars
 };
 
 typedef struct {

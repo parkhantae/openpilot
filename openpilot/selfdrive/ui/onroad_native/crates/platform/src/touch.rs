@@ -33,6 +33,7 @@ pub struct Touch {
     pub finger: u8,
     /// 화면 px. 뗄 때는 마지막으로 닿은 자리
     pub at: [f32; 2],
+    pub time_us: Option<u64>,
 }
 
 /// 열려 있는 동안 커널에 터치가 쌓인다. 화면을 쥘 때 열고 돌려줄 때 버린다.
@@ -70,10 +71,20 @@ impl TouchPanel {
         loop {
             let count = system::read(self.device.as_fd(), &mut buffer).map_err(Error::os("터치 읽기"))?;
             for bytes in buffer[..count].chunks_exact(INPUT_SIZE) {
+                // Use the kernel event time even when an entire gesture was queued.
+                let secs = i64::from_ne_bytes(bytes[..8].try_into().unwrap_or_default());
+                let micros = i64::from_ne_bytes(bytes[8..16].try_into().unwrap_or_default());
+                let time_us = if self.fingers.lost() || !(0..1_000_000).contains(&micros) {
+                    None
+                } else {
+                    u64::try_from(secs)
+                        .ok()
+                        .and_then(|s| s.checked_mul(1_000_000)?.checked_add(micros as u64))
+                };
                 self.fingers.take(Input::parse(bytes), |phase, finger, at| {
                     let [x, y] = self.mount.to_screen(at, self.screen);
                     let at = [x.clamp(0.0, self.screen[0]), y.clamp(0.0, self.screen[1])];
-                    each(Touch { phase, finger, at });
+                    each(Touch { phase, finger, at, time_us });
                 });
             }
             if count < buffer.len() {

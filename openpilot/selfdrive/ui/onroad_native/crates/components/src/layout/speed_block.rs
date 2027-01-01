@@ -164,6 +164,24 @@ impl SpeedBlock {
         Self { speed, set_speed, is_set, reason, is_reason_covered, gear, mode, gap, monitor, slots }
     }
 
+    /// Give the narrow bars a finger-sized target without covering adjacent labels.
+    pub(crate) fn gap_hit(&self, ui: &Ui<'_>) -> Option<Rect> {
+        let bar = self.gap?.rect;
+        if ui.is_c3() {
+            let left = (bar.x - 38.0).max(0.0);
+            let right = self.reason.as_ref().map_or(self.set_speed.x, |r| r.x.min(self.set_speed.x));
+            let top = (bar.y - 28.0).max(0.0);
+            let bottom = (bar.bottom() + 12.0).min(self.gear.y - self.gear.size * speed_block::C3.cap);
+            (right > left && bottom > top).then(|| Rect::new(left, top, right - left, bottom - top))
+        } else {
+            let left = (bar.x - 10.0).max(self.mode.right());
+            let right = (bar.right() + 14.0).min(ui.width());
+            let top = (bar.y - 14.0).max(0.0);
+            let bottom = (bar.bottom() + 14.0).min(ui.height());
+            (right > left && bottom > top).then(|| Rect::new(left, top, right - left, bottom - top))
+        }
+    }
+
     fn reason(ui: &Ui<'_>, set_speed: &Placed, column: f32) -> Option<Placed> {
         let t = tokens::speed_reason::get(ui.device);
         let (text, color) = drive::speed_reason::resolve(ui)?;

@@ -13,3 +13,12 @@ def cruise_gap_levels(requested: int, vehicle_max: int) -> int:
 def next_gap_personality(current: int, levels: int) -> int:
   # A reduced cycle takes effect on the next press, without skipping its top gap.
   return current - 1 if 0 < current < levels else levels - 1
+
+
+def change_gap_personality(params, openpilot_longitudinal: bool) -> int:
+  levels = supported_gap_levels(params.get_int("LongitudinalPersonalityMax"))
+  if openpilot_longitudinal:
+    levels = cruise_gap_levels(params.get_int("CruiseGapLevels"), levels)
+  personality = next_gap_personality(params.get_int("LongitudinalPersonality"), levels)
+  params.put_int("LongitudinalPersonality", personality)
+  return personality

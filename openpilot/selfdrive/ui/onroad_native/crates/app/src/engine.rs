@@ -286,6 +286,8 @@ impl Easel<'_> {
 }
 
 fn touch(screen: &mut Screen, output: &mut Output, feed: &mut Feed, desk: &Desk) {
+    let mut gap_taps = 0_u8;
+    let mut secondary_started = false;
     output.touches(|touch| {
         let press = match touch.phase {
             Phase::Down => Press::Down,
@@ -295,17 +297,27 @@ fn touch(screen: &mut Screen, output: &mut Output, feed: &mut Feed, desk: &Desk)
         // 버튼은 첫 손가락만 본다. 충격 안내는 어느 손가락이든 취소한다.
         let first = touch.finger == 0;
         let snapshot = feed.snapshot();
-        if !first && snapshot.shell.impact.is_none() {
-            return;
+        if !first {
+            screen.secondary_touch(press);
+            secondary_started |= press == Press::Down;
+            if snapshot.shell.impact.is_none() {
+                return;
+            }
         }
         let [x, y] = touch.at;
-        match screen.touch(snapshot, press, Point::new(x, y)) {
+        match screen.touch_at(snapshot, press, Point::new(x, y), touch.time_us) {
             None => {}
             Some(Action::Settings { toggles }) => desk.send(Event::Settings { toggles }),
             Some(Action::CarrotWeb) => desk.send(Event::CarrotWeb),
             Some(Action::Experimental) => desk.send(Event::Experimental),
+            Some(Action::ChangeGap) => gap_taps = gap_taps.saturating_add(1),
             Some(Action::Tapped) => desk.send(Event::Touched),
             Some(Action::Impact(feedback)) => feed.reply(feedback),
         }
     });
+    if !secondary_started {
+        for _ in 0..gap_taps {
+            desk.send(Event::ChangeGap);
+        }
+    }
 }

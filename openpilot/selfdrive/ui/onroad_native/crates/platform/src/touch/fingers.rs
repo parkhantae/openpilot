@@ -58,6 +58,10 @@ impl Fingers {
         Self { slot: usize::try_from(slot).unwrap_or(SLOTS), fingers, lost: false }
     }
 
+    pub(super) fn lost(&self) -> bool {
+        self.lost
+    }
+
     pub fn take(&mut self, input: Input, tell: impl FnMut(Phase, u8, [f32; 2])) {
         match (input.kind, input.code) {
             (EV_SYN, SYN_DROPPED) => self.lost = true,
