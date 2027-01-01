@@ -121,6 +121,14 @@ class TestPorter2Safety(unittest.TestCase):
     self.assertFalse(self.tx(126, button=1))
 
   def test_classic_cgw_flag_is_not_a_porter_permission(self):
-    init(1025)
-    # The source CGW profile has no conventional-cruise SET standby allowance.
+    self.assertEqual(lib.set_safety_hooks(8, 1025), 0)
+    lib.init_tests()
+    lib.set_timer(1000)
+    seed()
+    # The regular CGW profile still requires SCC12. All zeroes encode an
+    # inactive cruise state with counter zero and a valid nibble checksum.
+    self.assertFalse(lib.safety_config_valid())
+    self.assertTrue(lib.safety_rx_hook(packet(0x421, bytes(8))))
+    self.assertTrue(lib.safety_config_valid())
+    self.assertFalse(lib.get_controls_allowed())
     self.assertFalse(lib.safety_tx_hook(packet(0x4F1, data(0x4F1, button=2, counter=1))))
