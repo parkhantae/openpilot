@@ -76,12 +76,23 @@ jobs:
           trap on_error ERR
           sudo apt-get update -qq
           sudo apt-get install -y capnproto libdbus-1-dev
-          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-control-policy --lib porter 2>&1 | tee porter-check.log
-          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-card --lib porter 2>&1 | tee porter-check.log
-          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd --lib porter 2>&1 | tee porter-check.log
-          cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-soundd --lib porter 2>&1 | tee porter-check.log
-          cargo check --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd -p openpilot-plannerd -p openpilot-selfdrived 2>&1 | tee porter-check.log
-          python -m pytest -q -c /dev/null --confcutdir=opendbc_repo/opendbc/safety/tests opendbc_repo/opendbc/safety/tests/test_hyundai_porter2.py 2>&1 | tee porter-check.log
+          result=0
+          check() {
+            if "$@" > porter-check.log 2>&1; then
+              cat porter-check.log
+            else
+              cat porter-check.log
+              on_error
+              result=1
+            fi
+          }
+          check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-control-policy --lib porter
+          check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-card --lib porter
+          check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd --lib porter
+          check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-soundd --lib porter
+          check cargo check --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd -p openpilot-plannerd -p openpilot-selfdrived
+          check python -m pytest -q -c /dev/null --confcutdir=opendbc_repo/opendbc/safety/tests opendbc_repo/opendbc/safety/tests/test_hyundai_porter2.py
+          exit "$result"
       - uses: ./.github/actions/job-temp
         if: always()
         with: {cleanup: 'true'}

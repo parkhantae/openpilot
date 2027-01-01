@@ -353,6 +353,10 @@ mod tests {
             }])
             .unwrap();
         let clu = state.inputs.values(Channel::Pt, "CLU11").unwrap();
+        // This component fixture supplies carState directly rather than
+        // running State::update, which normally imports the cluster units.
+        assert_eq!(get(&clu, "CF_Clu_SPEED_UNIT").unwrap(), 0.);
+        state.metric = true;
         {
             let mut cs = state.out.get_root::<car_state::Builder>().unwrap();
             cs.set_can_valid(true);
