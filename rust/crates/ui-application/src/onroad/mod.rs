@@ -6,6 +6,7 @@ pub mod driver_camera;
 pub mod driver_preview;
 pub mod driver_state;
 pub mod exp_button;
+pub(crate) mod gap_touch;
 pub mod hud;
 pub mod model_renderer;
 pub mod nav_map;

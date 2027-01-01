@@ -92,6 +92,11 @@ jobs:
           check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd --lib porter
           check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-soundd --lib porter
           check cargo check --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd -p openpilot-plannerd -p openpilot-selfdrived
+          if ! git diff --quiet "${VALIDATION_BASE:-HEAD^}" HEAD -- rust/crates/ui-application; then
+            check python -m pip install comma-deps-raylib==6.0.0.1.post103
+            export STARTUP_UI_RAYLIB_ROOT="$(python -c 'import importlib.util; from pathlib import Path; print(Path(importlib.util.find_spec("raylib").origin).parent / "install")')"
+            check cargo test --manifest-path rust/Cargo.toml --locked -p openpilot-ui-application --lib gap_touch
+          fi
           exit "$result"
       - uses: ./.github/actions/job-temp
         if: always()

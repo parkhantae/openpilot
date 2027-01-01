@@ -42,6 +42,7 @@ type OverlayKey = (
     bool,
     bool,
     i32,
+    i32,
     Option<openpilot_mapsd::noo::State>,
 );
 pub struct Hud {
@@ -132,6 +133,35 @@ impl Hud {
             plot: plot::Plot::default(),
         })
     }
+    pub(crate) fn gap_hit(&self) -> Option<crate::onroad::gap_touch::GapHit> {
+        use crate::onroad::gap_touch::GapHit;
+        let rect = self.state.rect;
+        (self.cruise_available && rect.width >= 550. && rect.height >= 260.).then(|| {
+            let x = (rect.x + 140.).trunc();
+            let y = (rect.y + rect.height - 230.).trunc();
+            // The gear box above the bars occupies x+270..340 and y-10..70.
+            GapHit(
+                Rect {
+                    x: x + 166.,
+                    y: y + 50.,
+                    width: 103.,
+                    height: 150.,
+                },
+                Some(Rect {
+                    x: x + 269.,
+                    y: y + 80.,
+                    width: 112.,
+                    height: 127.,
+                }),
+            )
+        })
+    }
+
+    pub(crate) fn gap_changed(&mut self, level: i32) {
+        self.settings[4] = level;
+        self.params_next = 0.;
+    }
+
     pub fn user_interacting(&self) -> bool {
         self.exp.state().is_pressed()
     }
@@ -395,6 +425,7 @@ impl Widget for Hud {
             self.blink <= 8,
             self.display < 32,
             self.settings[3],
+            self.settings[4],
             self.noo.state,
         );
         let mut overlay = std::mem::replace(

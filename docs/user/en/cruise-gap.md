@@ -197,6 +197,8 @@ On vehicles with adjustable gains, tune delay first only if acceleration and bra
 <a id="following-gap"></a>
 ## 5. Following gap
 
+On the `porter2` driving screen, short-tap the GAP number or bars to cycle **4 → 3 → 2 → 1 → 4**. The touch target extends around the display. Pressing and holding or dragging leaves the current level selected.
+
 ### Gap cycle levels
 
 `CruiseGapLevels` sets how many levels the gap button cycles through. The minimum is 2; the maximum and default are the vehicle-supported count. Four-level vehicles offer 2–4, and three-level vehicles offer 2–3.

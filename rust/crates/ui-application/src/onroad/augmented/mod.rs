@@ -2,7 +2,10 @@ mod border;
 use crate::{
     context::Context,
     mici::onroad as compact,
-    onroad,
+    onroad::{
+        self,
+        gap_touch::{next_gap, GapHit, GapTouch},
+    },
     paint::{self, color},
     params::Read,
     state::{messages, Status},
@@ -13,7 +16,7 @@ use openpilot_ui_framework::{
     assets::Texture,
     canvas::Canvas,
     draw::{Draw, RoundedOutline},
-    geometry::{Point, Rect},
+    geometry::{MouseEvent, Point, Rect},
     text::Font,
     text_layout::{float, Horizontal, Vertical},
     unified_label::UnifiedLabel,
@@ -86,6 +89,7 @@ pub struct Road {
     calibration: onroad::calibration::Calibration,
     model: Model,
     hud: Hud,
+    gap_touch: GapTouch,
     alerts: Alerts,
     driver: onroad::driver_preview::DriverPreview,
     vision: Option<compact::vision_renderer::VisionRenderer>,
@@ -103,6 +107,48 @@ pub struct Road {
     diagnostics: Option<crate::render_diagnostics::RenderDiagnostics>,
 }
 impl Road {
+    fn gap_hit(&self, frame: &Frame<'_>) -> Option<GapHit> {
+        let ui = self.context.ui.borrow();
+        if !frame.awake || !ui.started || ui.slow.car.is_none() || self.suppress_camera {
+            return None;
+        }
+        let sm = self.context.messages.borrow();
+        if !sm.state.all_checks(&["carState"]).ok()?
+            || messages::car_state(&sm.state).ok()?.get_v_cruise_cluster() == -1.
+            || messages::selfdrive_state(&sm.state)
+                .ok()?
+                .get_alert_size()
+                .ok()?
+                == openpilot_cereal::log_capnp::selfdrive_state::AlertSize::Full
+        {
+            return None;
+        }
+        drop(sm);
+        match &self.hud {
+            Hud::Big(hud) => hud.gap_hit(),
+            Hud::Compact(hud) => hud.gap_hit(),
+        }
+    }
+
+    fn change_gap(&mut self) -> Result<(), crate::Error> {
+        let Some(car) = self.context.ui.borrow().slow.car else {
+            return Ok(());
+        };
+        let params = &self.context.params;
+        let max = params.integer("LongitudinalPersonalityMax")?;
+        let requested = car
+            .openpilot_longitudinal_control
+            .then(|| params.integer("CruiseGapLevels"))
+            .transpose()?;
+        let level = next_gap(params.integer("LongitudinalPersonality")?, max, requested);
+        params.put_int("LongitudinalPersonality", level)?;
+        match &mut self.hud {
+            Hud::Big(hud) => hud.gap_changed(level),
+            Hud::Compact(hud) => hud.gap_changed(),
+        }
+        Ok(())
+    }
+
     pub fn new(
         context: Context,
         canvas: &mut Canvas,
@@ -168,6 +214,7 @@ impl Road {
         Ok(Self {
             overlay_state,
             state: WidgetState::default(),
+            gap_touch: GapTouch::default(),
             calibration: Default::default(),
             camera,
             model,
@@ -304,7 +351,10 @@ impl Widget for Road {
         .into();
         Ok(())
     }
-    fn mouse_press(&mut self, _: Point, _: &Frame<'_>, _: &mut dyn Draw) -> Result<(), Error> {
+    fn mouse_press(&mut self, at: Point, frame: &Frame<'_>, _: &mut dyn Draw) -> Result<(), Error> {
+        if self.gap_hit(frame).is_some_and(|rect| rect.contains(at)) {
+            return Ok(());
+        }
         if let Hud::Big(hud) = &self.hud {
             if !hud.user_interacting() {
                 if let Some(callback) = self.state.click.as_mut() {
@@ -320,7 +370,7 @@ impl Widget for Road {
         frame: &Frame<'_>,
         _: &mut dyn Draw,
     ) -> Result<(), Error> {
-        if !self.context.big {
+        if !self.context.big && !self.gap_touch.owns_press {
             // With the OBD dongle connected the first tap names the side
             // numbers for 5 s and stays on this screen; a tap while they
             // show, or without the dongle, goes home as before.
@@ -332,6 +382,35 @@ impl Widget for Road {
             self.state.release(frame.now);
         }
         Ok(())
+    }
+    fn mouse_event(
+        &mut self,
+        event: MouseEvent,
+        frame: &Frame<'_>,
+        _: &mut dyn Draw,
+    ) -> Result<(), Error> {
+        let multitouch = self.gap_touch.secondary_in_frame;
+        let hit = self.gap_hit(frame);
+        let max_move = if self.context.big { 35. } else { 12. };
+        if self
+            .gap_touch
+            .update(hit.as_ref(), event, multitouch, max_move)
+        {
+            // A failed setting write must not interrupt the onroad UI.
+            if let Err(error) = self.change_gap() {
+                openpilot_startup_ui::logging::emit(
+                    openpilot_logging::record::Level::Error,
+                    format!("UI GAP change failed: {error}"),
+                );
+            }
+        }
+        Ok(())
+    }
+    fn hide(&mut self, frame: &Frame<'_>) {
+        self.gap_touch = GapTouch::default();
+        for child in &mut self.state.children {
+            child.hide(frame);
+        }
     }
     fn paint(&mut self, frame: &Frame<'_>, draw: &mut dyn Draw) -> Result<RenderResult, Error> {
         let now = (self.context.now_monotonic)();
@@ -346,6 +425,10 @@ impl Widget for Road {
         }
         let big = self.context.big;
         let started = self.context.ui.borrow().started;
+        self.gap_touch.observe_secondary(frame.events);
+        if self.gap_touch.watching() && self.gap_hit(frame).is_none() {
+            self.gap_touch.cancel();
+        }
         if big && !started {
             return Ok(RenderResult::None);
         }

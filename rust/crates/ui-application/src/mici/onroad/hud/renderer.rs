@@ -183,6 +183,25 @@ impl Hud {
     pub fn set_can_draw_top_icons(&mut self, enabled: bool) {
         self.top_icons = enabled;
     }
+    pub(crate) fn gap_hit(&self) -> Option<crate::onroad::gap_touch::GapHit> {
+        use crate::onroad::gap_touch::GapHit;
+        let rect = self.state.rect;
+        (self.cruise_available && rect.height >= 232. && self.engine_mode().ok()?.is_none())
+            .then_some(GapHit(
+                Rect {
+                    x: rect.x + crate::mici::onroad::layout::SPEED - 32.,
+                    y: rect.y + 195.,
+                    width: 32.,
+                    height: 45.,
+                },
+                None,
+            ))
+    }
+
+    pub(crate) fn gap_changed(&mut self) {
+        self.overlay = openpilot_ui_framework::overlay::PaintLayer::new(1);
+    }
+
     pub fn drawing_top_icons(&self) -> bool {
         self.set_alpha.x > 1e-2
     }
