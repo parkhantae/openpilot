@@ -374,7 +374,11 @@ def put_typed(params: "Params", key: str, value: Any, p: Optional[Dict[str, Any]
 
 
 INTERNAL_SESSION_PARAMS = frozenset({"DriverMonitoringSessionDisabled", "JetsonLegacyUpdatePending"})
-BACKUP_EXCLUDED_PARAMS = frozenset({"DriverMonitoringEnabled", "ModelVSignalDecel"})
+BACKUP_EXCLUDED_PARAMS = frozenset({
+  "DriverMonitoringEnabled", "ModelVSignalDecel",
+  # Restoring an older counter can reuse route numbers and roll back updater progress.
+  "RouteCount", "LastUpdateRouteCount", "UptimeOnroad", "UptimeOffroad", "LastUpdateUptimeOnroad",
+})
 
 # Only the local vehicle selector may queue a change for the next boot.
 INTERNAL_SESSION_PARAMS |= {"ManualVehicleSelectionPending"}
