@@ -86,12 +86,12 @@ jobs:
               result=1
             fi
           }
+          check python -m unittest discover -s opendbc_repo/opendbc/safety/tests -p test_hyundai_porter2.py -v
           check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-control-policy --lib porter
           check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-card --lib porter
           check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd --lib porter
           check cargo test --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-soundd --lib porter
           check cargo check --manifest-path rust/Cargo.toml --locked --no-default-features -p openpilot-controlsd -p openpilot-plannerd -p openpilot-selfdrived
-          check python -m pytest -q -c /dev/null --confcutdir=opendbc_repo/opendbc/safety/tests opendbc_repo/opendbc/safety/tests/test_hyundai_porter2.py
           exit "$result"
       - uses: ./.github/actions/job-temp
         if: always()

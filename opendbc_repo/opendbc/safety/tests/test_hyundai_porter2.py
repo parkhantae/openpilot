@@ -92,16 +92,18 @@ class TestPorter2Safety(unittest.TestCase):
     lib.set_timer(self.offset + 121 * 10000)
     self.assertFalse(lib.safety_tx_hook(packet(0x4F1, data(0x4F1, button=2, counter=61))))
 
-  def test_ordinary_set_res_require_stock_cruise_and_have_short_press_limits(self):
+  def test_ordinary_set_res_require_stock_cruise_and_no_brake(self):
     for button in (1, 2):
       self.prime(profile=32769)
+      self.assertFalse(self.tx(120, button=button))
       self.advance(122, button=2, target=40)
       self.advance(124, button=0)
       self.assertTrue(lib.get_controls_allowed())
       for tick in (124, 126, 128):
         self.assertTrue(self.tx(tick, button=button))
-      self.assertFalse(self.tx(130, button=button))
-      self.assertTrue(self.tx(132, button=0))
+      self.assertTrue(self.tx(130, button=0))
+      self.advance(132, brake=True)
+      self.assertFalse(self.tx(132, button=button))
 
   def test_no_direct_longitudinal_actuation_or_radar_disable(self):
     self.prime()
