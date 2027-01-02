@@ -1599,3 +1599,21 @@ msgstr "자동 가감속 불가"
 #: rust/crates/selfdrived/data/alerts.json
 msgid "Buttons Unresponsive · Take Control"
 msgstr "속도 버튼 무응답 · 직접 조작하세요"
+
+msgid "Vehicle (restart)"
+msgstr "차종 선택 (재부팅)"
+
+msgid "Porter II EV"
+msgstr "포터2 EV"
+
+msgid "Ioniq 5 HDA2"
+msgstr "아이오닉5 HDA2"
+
+msgid "Select while the ignition is off or the car is stopped in Park. The vehicle settings apply after reboot."
+msgstr "시동이 꺼져 있거나 P단에 정차했을 때 선택하세요. 차종 설정은 재부팅 후 적용됩니다."
+
+msgid "Vehicle change saved. Reboot the comma to apply it."
+msgstr "차종 변경을 저장했습니다. 콤마를 재부팅하면 적용됩니다."
+
+msgid "Could not save the vehicle choice."
+msgstr "차종 선택을 저장하지 못했습니다."

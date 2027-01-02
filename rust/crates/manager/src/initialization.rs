@@ -40,6 +40,7 @@ pub fn initialize(
     if metadata.release_channel() {
         params.clear(openpilot_params::DEVELOPMENT_ONLY)?;
     }
+    crate::vehicle_preset::apply(params)?;
     if params.boolean("RecordFrontLock")? {
         params.put_bool("RecordFront", true)?;
     }

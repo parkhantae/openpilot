@@ -18,6 +18,7 @@ pub mod porter;
 pub mod similarity;
 pub mod stopping;
 pub mod vehicle;
+pub mod vehicle_preset;
 
 /// `carState.logCarrot` from when the engine mode asks for the cruise that a brake
 /// ended. The planner tells by it that the car, not the driver, switched it on.

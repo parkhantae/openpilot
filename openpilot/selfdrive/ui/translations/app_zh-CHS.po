@@ -1567,3 +1567,21 @@ msgstr "自动速度控制不可用"
 #: rust/crates/selfdrived/data/alerts.json
 msgid "Buttons Unresponsive · Take Control"
 msgstr "速度按钮无响应，请手动接管"
+
+msgid "Vehicle (restart)"
+msgstr "选择车型（需重启）"
+
+msgid "Porter II EV"
+msgstr "Porter II EV"
+
+msgid "Ioniq 5 HDA2"
+msgstr "Ioniq 5 HDA2"
+
+msgid "Select while the ignition is off or the car is stopped in Park. The vehicle settings apply after reboot."
+msgstr "请在车辆熄火或挂 P 挡停稳时选择。重启后应用车型设置。"
+
+msgid "Vehicle change saved. Reboot the comma to apply it."
+msgstr "已保存车型更改。请重启 comma 设备以应用。"
+
+msgid "Could not save the vehicle choice."
+msgstr "无法保存所选车型。"

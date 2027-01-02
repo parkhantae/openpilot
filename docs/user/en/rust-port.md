@@ -31,6 +31,15 @@ Only AGNOS `20.8-carrot-bt1` (C3X, C4) is supported. On another version nothing 
 - 20.8 has no `gcc` or `zstd`. A build on the device uses its `clang` with `libclang` and `cmake` from `device-inputs/arm64`.
 - `rust/bin/openpilot-agnos --check-c4-kit <new-dir>` only reads the seven images and the manifest. The existing `--verify` option can switch boot slots on success. Installation and switching slots are separate operations.
 
+## Select Porter II EV or Ioniq 5 HDA2
+
+On a C3-series comma running `porter2`, open **Settings → Toggles → Vehicle (restart)**. With the ignition off or the car stopped in Park and driving assistance disengaged, select the connected vehicle. The selected vehicle and the settings below take effect the next time the comma reboots.
+
+| Vehicle | CAMERA SCC | Radar tracks | CAN-FD HDA2 | Steering ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Porter II EV | 0 | 0 | 0 | 20.2 |
+| Ioniq 5 HDA2 (2022–24) | 2 | 3 | 1 | 14.0 |
+
 ## Phone and Jetson external model
 
 How Jetlink runs the driving model on an external device is described in the [Jetlink guide](jetlink.md). There is no on/off setting and no Shadow mode: once ready it moves over by itself while stopped or while the wheel is held.

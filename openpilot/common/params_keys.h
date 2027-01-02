@@ -180,6 +180,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SearchInput", {PERSISTENT, INT}},
 
     {"CarSelected3", {PERSISTENT, STRING, "MOCK"}},
+    {"ManualVehicleSelectionPending", {PERSISTENT | DONT_LOG, JSON}},
     {"SupportedCars", {PERSISTENT, STRING}},
     {"SupportedCars_gm", {PERSISTENT, STRING}},
     {"SupportedCars_toyota", {PERSISTENT, STRING}},

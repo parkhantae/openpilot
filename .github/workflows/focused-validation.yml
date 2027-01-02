@@ -96,6 +96,11 @@ jobs:
             check python -m pip install comma-deps-raylib==6.0.0.1.post103
             export STARTUP_UI_RAYLIB_ROOT="$(python -c 'import importlib.util; from pathlib import Path; print(Path(importlib.util.find_spec("raylib").origin).parent / "install")')"
             check cargo test --manifest-path rust/Cargo.toml --locked -p openpilot-ui-application --lib gap_touch
+            check cargo test --manifest-path rust/Cargo.toml --locked -p openpilot-ui-application --lib manual_vehicle_selection
+          fi
+          if ! git diff --quiet "${VALIDATION_BASE:-HEAD^}" HEAD -- rust/crates/manager; then
+            sudo apt-get install -y libavcodec-dev libavformat-dev libclang-dev
+            check cargo test --manifest-path rust/Cargo.toml --locked -p openpilot-manager --lib manual_vehicle_selection
           fi
           exit "$result"
       - uses: ./.github/actions/job-temp

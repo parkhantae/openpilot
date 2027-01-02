@@ -47,6 +47,7 @@ impl Toggles {
                 self.toggle(definition.key)?.state.enabled = (!engaged).into();
             }
         }
+        self.refresh_vehicle()?;
         Ok(())
     }
 }

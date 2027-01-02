@@ -2,6 +2,7 @@ mod build;
 mod changes;
 mod copy;
 mod refresh;
+mod vehicle;
 use crate::context::{Action, Context, Event};
 use openpilot_ui_framework::{
     assets::Texture,
@@ -28,6 +29,7 @@ struct Definition {
 enum Change {
     Toggle(&'static str, bool),
     Personality(usize),
+    Vehicle(usize),
 }
 pub struct Toggles {
     pub state: WidgetState,
@@ -135,6 +137,7 @@ impl Widget for Toggles {
         Ok(())
     }
     fn paint(&mut self, frame: &Frame<'_>, draw: &mut dyn Draw) -> Result<RenderResult, Error> {
+        self.refresh_vehicle_enabled()?;
         self.scroller.set_rect(self.state.rect);
         self.scroller.render(frame, draw)?;
         self.process_changes()?;

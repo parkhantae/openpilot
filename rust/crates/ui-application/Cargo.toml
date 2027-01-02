@@ -19,6 +19,7 @@ unsafe_code = "deny"
 
 [dependencies]
 openpilot-ui-core = { path = "../ui-core" }
+openpilot-control-policy = { path = "../control-policy", default-features = false }
 openpilot-impact-dashcam = { path = "../impact-dashcam" }
 openpilot-managed-entry = { path = "../managed-entry" }
 rustls-native-certs = "=0.8.4"

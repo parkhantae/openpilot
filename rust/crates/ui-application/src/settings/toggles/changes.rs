@@ -13,6 +13,7 @@ impl Toggles {
                     .context
                     .params
                     .put("LongitudinalPersonality", index.to_string().as_bytes())?,
+                Change::Vehicle(index) => self.select_vehicle(index)?,
                 Change::Toggle("ExperimentalMode", value) => self.experimental(value)?,
                 Change::Toggle(key, value) => {
                     self.context.params.put_bool(key, value)?;

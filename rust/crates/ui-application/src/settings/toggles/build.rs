@@ -14,6 +14,8 @@ impl Toggles {
         };
         let mut indices = BTreeMap::new();
         let mut locked = BTreeSet::new();
+        indices.insert(vehicle::KEY, scroller.items.len());
+        scroller.add(Box::new(vehicle::item(&context, changes.clone())?));
         let mut personality = ListItem::new("")?;
         personality.title = context.text("Driving Personality");
         personality.description = context.text(copy::PERSONALITY);
@@ -101,6 +103,7 @@ impl Toggles {
             is_release,
         };
         widget.update_icon()?;
+        widget.refresh_vehicle()?;
         Ok(widget)
     }
 }

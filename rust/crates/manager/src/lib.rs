@@ -17,6 +17,7 @@ pub mod runtime;
 pub mod signals;
 pub mod startup;
 pub mod supported_cars;
+mod vehicle_preset;
 pub mod xiaoge_startup;
 
 #[derive(Debug, thiserror::Error)]

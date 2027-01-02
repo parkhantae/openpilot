@@ -4070,6 +4070,7 @@ dependencies = [
  "num-traits",
  "openpilot-agnos",
  "openpilot-cereal",
+ "openpilot-control-policy",
  "openpilot-hardware-control",
  "openpilot-hardware-info",
  "openpilot-http-transport",
