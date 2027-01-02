@@ -246,7 +246,8 @@ class NativeHost:
     if not state.started or not self._device.awake or state.CP is None:
       return
     sm = state.sm
-    if not sm.all_checks(['carState']) or sm['carState'].vCruiseCluster == -1:
+    # The 20 Hz UI samples the 100 Hz stream, so the default frequency check can fail on fresh data.
+    if not sm.alive['carState'] or not sm.valid['carState'] or sm['carState'].vCruiseCluster == -1:
       return
     try:
       change_gap_personality(state.params, state.CP.openpilotLongitudinalControl)

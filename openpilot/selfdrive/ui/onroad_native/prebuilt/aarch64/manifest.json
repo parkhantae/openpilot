@@ -5,7 +5,7 @@
   "rust": "1.94.1",
   "inputs": "d29f6ea38ea042395f8134432f63772e9adc0924bf193348309c10b7b5f2a50b",
   "shared": "6f10c9a57730e82cc94546729b8d6c5a2672e2d0fabe394378b0e3096c126162",
-  "host": "6c0840906d29cd07399e5c6d30b9f91bd5beeaef7317380811b1f97cbebde1e0",
+  "host": "27227eef31649be65cdbd77036a34111c0612e01b73efdf28e4026a446616821",
   "assets": [
     "fonts/OFL.txt",
     "fonts/PretendardVariable.ttf",

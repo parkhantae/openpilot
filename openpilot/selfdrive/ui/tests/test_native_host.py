@@ -281,14 +281,19 @@ def test_modern_gap_event_changes_only_the_gap_and_cycles_from_the_last_write(ui
       self.writes.append((key, value))
 
   class Messages:
-    valid = True
+    alive = {'carState': True}
+    valid = {'carState': True}
+    v_cruise_cluster = 60
 
     def all_checks(self, names):
-      return self.valid and names == ['carState']
+      assert names == ['carState']
+      # A fresh 100 Hz carState sampled by the 20 Hz UI misses the
+      # SubMaster's default receive-rate check.
+      return False
 
     def __getitem__(self, topic):
       assert topic == 'carState'
-      return NS(vCruiseCluster=60)
+      return NS(vCruiseCluster=self.v_cruise_cluster)
 
   device = NS(awake=True)
   state = NS(started=True, CP=NS(openpilotLongitudinalControl=False), params=Params(), sm=Messages())
@@ -297,7 +302,13 @@ def test_modern_gap_event_changes_only_the_gap_and_cycles_from_the_last_write(ui
   host._change_gap = lambda: nh.NativeHost._change_gap(host)
   for _ in range(4):
     nh.NativeHost._handle_event(host, None, nh.EventKind.CHANGE_GAP, 0)
-  state.sm.valid = False
+  state.sm.alive['carState'] = False
+  nh.NativeHost._handle_event(host, None, nh.EventKind.CHANGE_GAP, 0)
+  state.sm.alive['carState'] = True
+  state.sm.valid['carState'] = False
+  nh.NativeHost._handle_event(host, None, nh.EventKind.CHANGE_GAP, 0)
+  state.sm.valid['carState'] = True
+  state.sm.v_cruise_cluster = -1
   nh.NativeHost._handle_event(host, None, nh.EventKind.CHANGE_GAP, 0)
   assert state.params.writes == [('LongitudinalPersonality', n) for n in (2, 1, 0, 3)]
 
